@@ -1,55 +1,82 @@
 // Fills in the public visitor form the way a person would, one car per run.
-// This repo's logs are public: never print names, plates, addresses or page text.
+// This repo's logs are public: never print names, plates, addresses, ids or page text.
 import { chromium } from 'playwright-core';
-import { appendFileSync } from 'node:fs';
-import { webcrypto as wc } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
-const TEST = process.env.GUEST_PASS_TEST_ORIGIN; // local tests only
-const finish = (result, code = 0) => {
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `result=${result}\n`);
-  console.log('Result:', result);
-  process.exit(code);
-};
-const b64 = s => Buffer.from(s, 'base64');
+const TEST = process.env.GUEST_PASS_TEST_ORIGIN, DAYS = 3, DAY = 864e5; // TEST: local tests only
+const HOME = (process.env.ROBOT_KEY || '').trim();
+const DB = process.env.GUEST_PASS_TEST_DB || /databaseURL:\s*"(https:[^"]+)"/.exec(readFileSync(new URL('../config.js', import.meta.url), 'utf8'))[1];
+const stop = why => { console.log(why); process.exit(1); };
+if (!/^[0-9a-f]{48}$/.test(HOME)) stop('The ROBOT_KEY secret is missing or not a robot key');
+const what = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).inputs?.what || '';
+const [, from, id] = /^(h|g):([0-9a-f]{32})$/.exec(what) || stop('Not a request');
 
-let job;
+async function api(method, path, body) {
+  const ns = process.env.GUEST_PASS_TEST_NS ? '?ns=' + process.env.GUEST_PASS_TEST_NS : '';
+  const r = await fetch(`${DB}/${path}.json${ns}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!r.ok) throw new Error('database ' + r.status);
+  return r.json();
+}
+const home = await api('GET', 'homes/' + HOME).catch(() => null);
+if (!home) stop('The robot key does not open a list');
+const cars = Object.values(home.cars || {}), clean = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+
+let car, kind = 'register';
+if (from === 'h') {
+  const job = await api('GET', `homes/${HOME}/jobs/${id}`); if (!job) stop('Request not found');
+  await api('DELETE', `homes/${HOME}/jobs/${id}`); // each request is used once
+  if (Date.now() - job.at > 30 * 60e3) stop('Request is too old');
+  kind = ['register', 'lookup', 'practice'].includes(job.kind) ? job.kind : stop('Unknown request');
+  car = cars.find(c => c.id === job.car) || stop('Car not found');
+} else {
+  const req = home.door && await api('GET', `in/${home.door}/${id}`); if (!req) stop('Request not found');
+  await api('DELETE', `in/${home.door}/${id}`);
+  if (Date.now() - req.at > 30 * 60e3) stop('Request is too old');
+  const plate = clean(req.plate); if (plate.length < 2) stop('No plate');
+  // Save the guest first, so they are on the list next time whatever happens now.
+  car = cars.find(c => c.plate === plate) || { id: id.slice(0, 12), plate, name: '', state: String(req.state || 'Texas').slice(0, 20), make: '', model: '', color: '', vanity: !!req.vanity, guest: true };
+  if (!car.name) car.name = String(req.name || '').slice(0, 40);
+  await api('PUT', `homes/${HOME}/cars/${car.id}`, car);
+  const end = car.last?.state === 'requested' ? car.last.at + DAYS * DAY : 0;
+  if (end > Date.now() + DAY / 2) { await api('PUT', 'out/' + id, { state: 'requested', until: end }); console.log('Already registered'); process.exit(0); }
+}
+const { me } = home, plate = clean(car.plate), at = Date.now();
+const mark = state => api('PUT', `homes/${HOME}/cars/${car.id}/last`, { state, kind, at });
+if (kind !== 'lookup') await mark('working');
+
+const found = {};
+async function finish(state, code = 0) {
+  if (Object.keys(found).length) await api('PATCH', `homes/${HOME}/cars/${car.id}`, found);
+  if (kind === 'lookup') { if (car.last?.state === 'working') await api('DELETE', `homes/${HOME}/cars/${car.id}/last`); }
+  else await mark(state);
+  const desc = ['color', 'make', 'model'].map(k => found[k] || car[k]).filter(Boolean).join(' ').slice(0, 90);
+  if (from === 'g') await api('PUT', 'out/' + id, { state, ...(desc ? { car: desc } : {}), ...(state === 'requested' ? { until: at + DAYS * DAY } : {}) });
+  console.log('Result:', state); process.exit(code);
+}
+
+let step = 'opening the site', sent = false, browser;
 try {
-  const [iv, data] = process.env.PAYLOAD.split('.').map(b64);
-  const key = await wc.subtle.importKey('raw', b64(process.env.ROBOT_KEY.trim()), 'AES-GCM', false, ['decrypt']);
-  job = JSON.parse(Buffer.from(await wc.subtle.decrypt({ name: 'AES-GCM', iv }, key, data)).toString());
-} catch { finish('badkey', 1); }
-
-const url = new URL(job.site);
-if (url.origin !== (TEST || 'https://www.smart-parking.app')) { console.log('Unexpected site'); process.exit(1); }
-if (Date.now() - job.ts > 30 * 60e3) { console.log('Request is too old, not submitting'); process.exit(1); }
-
-const { car, me, days } = job;
-const plate = car.plate.toUpperCase().replace(/[^A-Z0-9]/g, '');
-let step = 'opening the site', sent = false;
-const browser = await chromium.launch({ channel: 'chrome' });
-try {
+  const url = new URL(me.site); if (url.origin !== (TEST || 'https://www.smart-parking.app')) throw new Error('unexpected site');
+  browser = await chromium.launch({ channel: 'chrome' });
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, locale: 'en-US', timezoneId: 'America/Chicago' });
   page.setDefaultTimeout(15000);
   // Each label sits beside its one control inside a shared wrapper.
   const box = label => page.locator('label').filter({ hasText: label }).locator('xpath=..').locator('input,[role=combobox]').first();
   const captcha = async () => (await page.locator('iframe[src*="captcha"],iframe[src*="challenges.cloudflare"],iframe[title*="challenge" i]').filter({ visible: true }).count()) > 0;
+  const value = async label => ((await box(label).textContent()) || '').replace(/\u00a0/g, ' ').trim();
   const pick = async (label, want) => {
-    if (!want) return;
-    const c = box(label);
-    const cur = ((await c.textContent()) || '').trim();
-    if (cur.toLowerCase() === want.toLowerCase()) return;
-    await c.click();
-    const list = page.getByRole('listbox').last();
-    await list.waitFor();
+    if (!want || (await value(label)).toLowerCase() === want.toLowerCase()) return;
+    await box(label).click();
+    const list = page.getByRole('listbox').last(); await list.waitFor();
     const opt = list.getByRole('option').filter({ hasText: new RegExp('^\\s*' + want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'i') }).first();
     if (!(await opt.isVisible().catch(() => false))) { await page.keyboard.type(want); await page.waitForTimeout(600); }
     await opt.click({ timeout: 5000 });
   };
-  const optional = async (label, want) => { try { await pick(label, want); } catch { await page.keyboard.press('Escape'); console.log(`Skipped optional ${label.source}`); } };
+  const optional = async (label, want) => { try { await pick(label, want); } catch { await page.keyboard.press('Escape'); console.log('Skipped an optional field'); } };
 
   const res = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 45000 });
-  if (res && [401, 403, 429].includes(res.status())) finish('blocked', 1);
-  if (await captcha()) finish('blocked', 1);
+  if (res && [401, 403, 429].includes(res.status())) await finish('blocked', 1);
+  if (await captcha()) await finish('blocked', 1);
 
   step = 'opening the visitor form';
   // "Visitor" is listed next to "Temporary"; take the button nearest to the Visitor heading.
@@ -64,59 +91,59 @@ try {
 
   step = 'filling in the car';
   if (car.vanity) await page.getByLabel('Vanity Plate').first().check({ force: true });
-  const p = box(/^License Plate/);
-  await p.click();
-  await p.pressSequentially(plate, { delay: 60 });
-  // The site offers known cars; choosing one fills make, model and color.
+  const p = box(/^License Plate/); await p.click(); await p.pressSequentially(plate, { delay: 60 });
+  // The site often knows the car from its plate; choosing it fills in make, model and color.
   const known = page.getByRole('option').filter({ hasText: plate }).first();
-  await known.click({ timeout: 5000 }).catch(() => page.keyboard.press('Tab'));
-  await page.waitForTimeout(800);
+  const hit = await known.click({ timeout: 6000 }).then(() => true, () => false);
+  if (!hit) await page.keyboard.press('Tab');
+  await page.waitForTimeout(1200);
+  if (hit) for (const [k, l] of [['make', /^Make$/], ['model', /^Model$/], ['color', /^Color$/]]) { const v = await value(l); if (v && !l.test(v) && !car[k]) found[k] = v.slice(0, 40); }
+  if (kind === 'lookup') await finish('done');
   await pick(/^State$/, car.state || 'Texas');
-  await optional(/^Make$/, car.make);
-  await optional(/^Model$/, car.model);
-  await optional(/^Color$/, car.color);
+  // If the site already filled these in, its own values are the safest.
+  if (!hit) { await optional(/^Make$/, car.make); await optional(/^Model$/, car.model); await optional(/^Color$/, car.color); }
   await box(/^Nickname/).fill(car.name || '');
 
   step = 'choosing the days';
-  if (days > 1) {
-    await page.getByRole('button', { name: 'Change' }).last().click();
-    const dd = page.getByRole('combobox').filter({ hasText: /^\s*1 Day\s*$/ });
-    await dd.click();
-    await page.getByRole('option', { name: `${days} Days` }).click();
-  }
-  await page.getByText(new RegExp(`Permit valid for\\s*${days} Day`)).waitFor();
+  await page.getByRole('button', { name: 'Change' }).last().click();
+  await page.getByRole('combobox').filter({ hasText: /^\s*1 Day\s*$/ }).click();
+  await page.getByRole('option', { name: `${DAYS} Days` }).click();
+  await page.getByText(new RegExp(`Permit valid for\\s*${DAYS} Day`)).waitFor();
 
   step = 'filling in the resident details';
   await box(/^Name/).fill(me.name);
-  await box(/^Phone/).click();
-  await box(/^Phone/).pressSequentially(me.phone.replace(/\D/g, ''), { delay: 30 });
+  await box(/^Phone/).click(); await box(/^Phone/).pressSequentially(me.phone.replace(/\D/g, ''), { delay: 30 });
   await box(/^Email/).fill(me.email);
   await box(/^Apt/).fill(me.unit);
+  // Spots are not numbered here, so the house number stands in whenever the site insists on one.
+  const space = box(/^Parking Space/);
+  if (await page.locator('label').filter({ hasText: /^Parking Space.*\*/ }).count()) await space.fill(me.unit);
 
   step = 'double-checking the form';
   if ((await p.inputValue()).trim().toUpperCase() !== plate) throw new Error('plate mismatch');
   if ((await box(/^Phone/).inputValue()).replace(/\D/g, '').slice(-10) !== me.phone.replace(/\D/g, '').slice(-10)) throw new Error('phone mismatch');
-  if (await captcha()) finish('blocked', 1);
-  if (job.practice) finish('practice');
+  if (await captcha()) await finish('blocked', 1);
+  if (kind === 'practice') await finish('practice');
 
   step = 'submitting';
   const done = page.getByText(/request is processing|permit (request )?(has been |was )?(submitted|issued|approved|created|requested)|success/i).first();
-  const confirm = page.getByRole('dialog').getByRole('button', { name: /^confirm/i }).or(page.getByRole('alertdialog').getByRole('button', { name: /^confirm/i })).first();
+  const confirm = page.locator('[role=dialog],[role=alertdialog]').getByRole('button', { name: /^confirm/i }).first();
+  const needSpace = page.getByText(/parking space.*(required|enter|select)|(required|enter|select).*parking space/i).first();
+  const go = page.getByRole('button', { name: 'Request Parking' });
   sent = true; // from here on an error means "check", never "nothing happened"
-  await page.getByRole('button', { name: 'Request Parking' }).click();
-  await confirm.or(done).first().waitFor();
+  await go.click();
+  await confirm.or(done).or(needSpace).first().waitFor();
+  if (await needSpace.isVisible() && !(await confirm.isVisible()) && !(await space.inputValue())) { await space.fill(me.unit); await go.click(); await confirm.or(done).first().waitFor(); }
   if (await confirm.isVisible()) {
     // The confirmation repeats the plate; stop if it is not ours.
     const dlg = page.locator('[role=dialog],[role=alertdialog]').last();
     const inputs = await dlg.locator('input:not([type=checkbox])').evaluateAll(els => els.map(e => e.value));
-    const shown = (inputs.join(' ') + ' ' + (await dlg.innerText())).toUpperCase();
-    if (!shown.includes(plate)) { sent = false; throw new Error('confirmation shows another plate'); }
+    if (!(inputs.join(' ') + ' ' + (await dlg.innerText())).toUpperCase().includes(plate)) { sent = false; throw new Error('confirmation shows another plate'); }
     await confirm.click();
   }
   await done.waitFor({ timeout: 25000 });
-  finish('requested');
-} catch (e) {
+  await finish('requested');
+} catch {
   console.log('Stopped while', step); // no error text: it can contain what was typed
-  if (sent) finish('unsure', 1);
-  process.exit(1);
-} finally { await browser.close(); }
+  await finish(sent ? 'unsure' : 'failed', 1).catch(() => process.exit(1));
+}
