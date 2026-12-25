@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0c6b45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Guest Pass">
+<title>Guest Pass</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+<header>
+  <h1>Guest Pass</h1>
+  <button id="btnSettings" class="quiet">Settings</button>
+</header>
+<main>
+  <div id="notice" hidden></div>
+  <div class="tools"><input id="search" type="search" placeholder="Find a person or plate" aria-label="Find a person or plate"><button id="btnAdd">Add car</button></div>
+  <ul id="list"></ul>
+</main>
+<footer id="bar" hidden>
+  <div class="days" role="radiogroup" aria-label="How long">
+    <label><input type="radio" name="days" value="1"><span>1 day</span></label>
+    <label><input type="radio" name="days" value="2"><span>2 days</span></label>
+    <label><input type="radio" name="days" value="3" checked><span>3 days</span></label>
+  </div>
+  <button id="btnGo" class="go"></button>
+</footer>
+
+<dialog id="dlgCar"><form method="dialog" id="fCar">
+  <h2 id="carTitle">Add car</h2>
+  <label>Who is it?<input name="name" required maxlength="40" placeholder="Mom's car" autocomplete="off"></label>
+  <label>License plate<input name="plate" required maxlength="10" autocapitalize="characters" autocomplete="off" spellcheck="false" class="platein"></label>
+  <label class="check"><input type="checkbox" name="vanity"> Vanity plate</label>
+  <label>State<select name="state"></select></label>
+  <div class="two"><label>Make<input name="make" maxlength="30" autocomplete="off"></label><label>Model<input name="model" maxlength="40" autocomplete="off"></label></div>
+  <label>Color<select name="color"></select></label>
+  <p class="hint">Make, model and color are optional. The parking site often knows them from the plate.</p>
+  <div class="row"><button type="button" id="btnDel" class="danger">Delete</button><span></span><button type="button" class="quiet" data-close>Cancel</button><button type="submit" class="go">Save</button></div>
+</form></dialog>
+
+<dialog id="dlgAsk"><h2>Register <span id="askN"></span>?</h2><ul id="askList"></ul>
+  <p class="hint">Check each plate. A wrong plate can get a car towed.</p>
+  <div class="row"><span></span><button class="quiet" data-close>Cancel</button><button id="btnConfirm" class="go">Register</button></div></dialog>
+
+<dialog id="dlgSet"><form method="dialog" id="fSet">
+  <h2>Settings</h2>
+  <h3>You</h3>
+  <label>Name<input name="name" autocomplete="name"></label>
+  <label>Phone<input name="phone" type="tel" autocomplete="tel"></label>
+  <label>Email<input name="email" type="email" autocomplete="email"></label>
+  <label>House or unit number<input name="unit" inputmode="numeric"></label>
+  <label>Your property's page on smart-parking.app<input name="site" type="url" placeholder="https://www.smart-parking.app/property/..."></label>
+  <h3>Robot</h3>
+  <label>GitHub repo<input name="repo" autocapitalize="none" spellcheck="false" placeholder="owner/guest-pass"></label>
+  <label>GitHub token<input name="token" type="password" autocomplete="off"></label>
+  <p class="hint">Use a fine-grained token limited to this one repo with Actions set to read and write. It stays on this device.</p>
+  <div class="two"><button type="button" id="btnKey">Copy robot key</button><button type="button" id="btnPractice">Practice run</button></div>
+  <p class="hint">Save the robot key in the repo as a secret named ROBOT_KEY. A practice run fills in the form with your first car and stops before submitting.</p>
+  <h3>Your list</h3>
+  <div class="two"><button type="button" id="btnImport">Import</button><button type="button" id="btnExport">Export</button></div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <div id="acct"></div>
+  <div class="row"><span></span><button type="button" class="quiet" data-close>Cancel</button><button type="submit" class="go">Save</button></div>
+</form></dialog>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js" defer></script>
+<script src="config.js?v=1" defer></script>
+<script src="app.js?v=1" defer></script>
+</body>
+</html>
