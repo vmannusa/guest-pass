@@ -1,18 +1,28 @@
 # Guest Pass
 
-Save your guests' cars once, then register them for visitor parking with a tap.
+Save your guests' cars once, then register them for 3 days of visitor parking with a tap. Guests can also register themselves from a link.
 
-- **App:** static page on GitHub Pages. No personal details are in this repo.
-- **List:** saved on the device, and synced through Firebase once `config.js` is filled in and `database.rules.json` is published.
-- **Robot:** `.github/workflows/register.yml` runs `robot/register.mjs`, which fills in the public visitor form in Chrome. Each request is encrypted in the app with a key that only the app and the `ROBOT_KEY` secret hold, because this repo's run history is public.
+| Piece | What it does |
+| --- | --- |
+| GitHub Pages | `index.html` is the family app, `guest.html` is the page guests open |
+| Firebase | Keeps the shared list. `database.rules.json` protects it |
+| `doorbell/Code.gs` | Google Apps Script that starts the robot, so the GitHub token never reaches a browser |
+| GitHub Actions | `robot/register.mjs` fills in the public visitor form on smart-parking.app |
 
-## Set up the robot
-1. In the app, open Settings and tap **Copy robot key**. In this repo, add it under Settings > Secrets and variables > Actions as `ROBOT_KEY`.
-2. Create a fine-grained GitHub token limited to this repo, with **Actions: read and write**. Paste it into the app's Settings.
-3. Tap **Practice run**. It fills in the form and stops before submitting.
+No names, plates or addresses are in this repo or its logs.
 
-"Requested" means the parking site accepted the request. The approval email is the proof of a permit.
+## Setup
+1. Publish `database.rules.json` in Firebase > Realtime Database > Rules.
+2. Open the app and sign in with Google. In Settings, tap **Copy robot key** and save it in this repo as the Actions secret `ROBOT_KEY`.
+3. Create a fine-grained GitHub token for only this repo with **Actions: read and write**. In the Apps Script project, add it as the script property `GITHUB_TOKEN`.
+4. Run `checkSetup` once, then deploy as a web app: run as **Me**, access **Anyone**. Paste the `/exec` address into the app's Settings.
+5. Tap **Practice run**. It fills in the real form and stops before submitting.
 
-If the site shows a CAPTCHA or refuses the robot, the robot stops and the app says so.
+## Good to know
+- "Requested" means the parking site accepted the request. The approval email is the proof of a permit.
+- If the site shows a CAPTCHA or refuses the robot, the robot stops and says so.
+- The robot key and the family link both open the whole list. The guest link does not.
+- Update the token in the script property when it expires.
 
-The token and key live in this browser's storage, which other pages on the same `github.io` address can read. That is why the token should be limited to this one repo.
+## Plate reading
+`models/` holds two MIT-licensed models by ankandrew: the detector from [open-image-models](https://github.com/ankandrew/open-image-models) and the reader from [fast-plate-ocr](https://github.com/ankandrew/fast-plate-ocr). They run in the browser with onnxruntime-web.

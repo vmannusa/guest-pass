@@ -5,6 +5,44 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com'"
       }
+    },
+    "homes": {
+      "$hid": {
+        ".read": "$hid.length >= 40",
+        ".write": "$hid.length >= 40 && (data.exists() || (auth != null && auth.token.firebase.sign_in_provider === 'google.com'))"
+      }
+    },
+    "doors": {
+      "$gid": {
+        ".read": "$gid.length >= 24",
+        ".write": "$gid.length >= 24 && auth != null && auth.token.firebase.sign_in_provider === 'google.com' && (!data.exists() || data.child('owner').val() === auth.uid) && (!newData.exists() || newData.child('owner').val() === auth.uid)"
+      }
+    },
+    "in": {
+      "$gid": {
+        "$rid": {
+          ".read": "$gid.length >= 24 && $rid.length >= 32",
+          ".write": "$rid.length >= 32 && (!newData.exists() || (!data.exists() && root.child('doors').child($gid).child('open').val() === true))",
+          ".validate": "newData.hasChildren(['name', 'plate', 'at'])",
+          "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+          "plate": { ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9]{2,8}$/)" },
+          "state": { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "vanity": { ".validate": "newData.isBoolean()" },
+          "at": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "out": {
+      "$rid": {
+        ".read": "$rid.length >= 32",
+        ".write": "$rid.length >= 32",
+        ".validate": "newData.hasChildren(['state'])",
+        "state": { ".validate": "newData.isString() && newData.val().length <= 12" },
+        "car": { ".validate": "newData.isString() && newData.val().length <= 90" },
+        "until": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
     }
   }
 }

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0c6b45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Guest Pass">
+<title>Guest parking</title>
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css?v=2">
+</head>
+<body>
+<header><h1>Guest parking</h1></header>
+<main>
+  <div id="notice" role="status" hidden></div>
+  <div id="page" hidden>
+  <p id="intro"></p>
+  <section id="mine" hidden><h3>Your cars</h3><ul id="myList" class="cars"></ul></section>
+  <form id="fGuest">
+    <button type="button" id="btnPhoto" class="wide">Take or choose a photo of your plate</button>
+    <input type="file" id="photo" accept="image/*" hidden>
+    <img id="shot" class="shot" alt="Your photo of the plate" hidden>
+    <label>License plate<input name="plate" required maxlength="10" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" class="platein"></label>
+    <label>Your name<input name="name" required maxlength="40" autocomplete="name"></label>
+    <label>State<select name="state"></select></label>
+    <label class="check"><input type="checkbox" name="vanity"> Vanity plate</label>
+    <button type="submit" id="btnSend" class="go wide">Register</button>
+    <p class="hint">Your name and plate are saved to your host's list so your next visit is quicker. Photos stay on your phone.</p>
+  </form></div>
+</main>
+<dialog id="dlgAsk"><h2>Register <span id="askN">for 3 days</span>?</h2><img id="askShot" class="shot" alt="Your photo of the plate" hidden><ul id="askList"></ul>
+  <p class="hint">Check the plate. A wrong plate can get a car towed.</p>
+  <div class="row"><span></span><button class="quiet" data-close>Cancel</button><button id="btnConfirm" class="go">Register</button></div></dialog>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="config.js?v=2"></script>
+<script src="lib.js?v=2"></script>
+<script src="guest.js?v=2"></script>
+</body>
+</html>

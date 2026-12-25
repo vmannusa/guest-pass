@@ -1,6 +1,13 @@
 # Changelog
 
+## 2.0.0 - 2026-12-25
+- Always registers for 3 days.
+- Guest page: friends and family register their own car from a link and are saved to the list.
+- Take or choose a photo of a plate. It is read on the phone and never uploaded.
+- Live search by name, plate or car, forgiving typos and look-alikes such as 0/O and 1/I. Names are optional.
+- The robot looks up make, model and color from the plate.
+- Uses the house number if the site insists on a parking space.
+- The list is shared through Firebase, with a family link. A small Google Apps Script "doorbell" starts the robot, so no GitHub token is kept in the browser.
+
 ## 1.0.0 - 2026-12-25
-- First version: saved cars, 1 to 3 day permits, several cars at once, import and export.
-- Robot (GitHub Actions) fills in the visitor form on smart-parking.app, with a practice mode that stops before submitting.
-- Optional Google sign-in and sync through Firebase.
+- First version: saved cars, several cars at once, import and export, and the robot with a practice mode.
