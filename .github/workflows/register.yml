@@ -1,14 +1,13 @@
-name: Register a guest car
-run-name: pass ${{ inputs.id }}
+name: Guest parking robot
+run-name: Guest parking robot
 on:
   workflow_dispatch:
     inputs:
-      id: { description: Request id, required: true, type: string }
-      payload: { description: Encrypted request, required: true, type: string }
+      what: { description: Request id (sent by the app), required: true, type: string }
 permissions:
   contents: read
 jobs:
-  register:
+  robot:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -17,26 +16,8 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci
         working-directory: robot
-      - name: Fill in the parking form
-        id: robot
+      # The request id is read from the event file so it never shows up in this public log.
+      - run: node register.mjs
         working-directory: robot
         env:
-          PAYLOAD: ${{ inputs.payload }}
           ROBOT_KEY: ${{ secrets.ROBOT_KEY }}
-        run: node register.mjs
-      # The app reads which of these steps ran. They carry no personal details.
-      - name: "result:requested"
-        if: always() && steps.robot.outputs.result == 'requested'
-        run: "true"
-      - name: "result:practice"
-        if: always() && steps.robot.outputs.result == 'practice'
-        run: "true"
-      - name: "result:unsure"
-        if: always() && steps.robot.outputs.result == 'unsure'
-        run: "true"
-      - name: "result:blocked"
-        if: always() && steps.robot.outputs.result == 'blocked'
-        run: "true"
-      - name: "result:badkey"
-        if: always() && steps.robot.outputs.result == 'badkey'
-        run: "true"
