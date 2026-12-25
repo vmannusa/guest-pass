@@ -1,0 +1,42 @@
+name: Register a guest car
+run-name: pass ${{ inputs.id }}
+on:
+  workflow_dispatch:
+    inputs:
+      id: { description: Request id, required: true, type: string }
+      payload: { description: Encrypted request, required: true, type: string }
+permissions:
+  contents: read
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: robot
+      - name: Fill in the parking form
+        id: robot
+        working-directory: robot
+        env:
+          PAYLOAD: ${{ inputs.payload }}
+          ROBOT_KEY: ${{ secrets.ROBOT_KEY }}
+        run: node register.mjs
+      # The app reads which of these steps ran. They carry no personal details.
+      - name: "result:requested"
+        if: always() && steps.robot.outputs.result == 'requested'
+        run: "true"
+      - name: "result:practice"
+        if: always() && steps.robot.outputs.result == 'practice'
+        run: "true"
+      - name: "result:unsure"
+        if: always() && steps.robot.outputs.result == 'unsure'
+        run: "true"
+      - name: "result:blocked"
+        if: always() && steps.robot.outputs.result == 'blocked'
+        run: "true"
+      - name: "result:badkey"
+        if: always() && steps.robot.outputs.result == 'badkey'
+        run: "true"
