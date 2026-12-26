@@ -37,21 +37,20 @@ if (from === 'h') {
   car = cars.find(c => c.plate === plate) || { id: id.slice(0, 12), plate, name: '', state: String(req.state || 'Texas').slice(0, 20), make: '', model: '', color: '', vanity: !!req.vanity, guest: true };
   if (!car.name) car.name = String(req.name || '').slice(0, 40);
   await api('PUT', `homes/${HOME}/cars/${car.id}`, car);
-  const end = car.last?.state === 'requested' ? car.last.at + DAYS * DAY : 0;
-  if (end > Date.now() + DAY / 2) { await api('PUT', 'out/' + id, { state: 'requested', until: end }); console.log('Already registered'); process.exit(0); }
 }
 const { me } = home, plate = clean(car.plate), at = Date.now();
-const mark = state => api('PUT', `homes/${HOME}/cars/${car.id}/last`, { state, kind, at });
+const mark = (state, until) => api('PUT', `homes/${HOME}/cars/${car.id}/last`, { state, kind, at, ...(until ? { until } : {}) });
 if (kind !== 'lookup') await mark('working');
 
 const found = {};
-async function finish(state, code = 0) {
+// Every handled outcome is shown in the app, so the run itself counts as fine and GitHub sends no failure email.
+async function finish(state, until) {
   if (Object.keys(found).length) await api('PATCH', `homes/${HOME}/cars/${car.id}`, found);
   if (kind === 'lookup') { if (car.last?.state === 'working') await api('DELETE', `homes/${HOME}/cars/${car.id}/last`); }
-  else await mark(state);
+  else await mark(state, until);
   const desc = ['color', 'make', 'model'].map(k => found[k] || car[k]).filter(Boolean).join(' ').slice(0, 90);
-  if (from === 'g') await api('PUT', 'out/' + id, { state, ...(desc ? { car: desc } : {}), ...(state === 'requested' ? { until: at + DAYS * DAY } : {}) });
-  console.log('Result:', state); process.exit(code);
+  if (from === 'g') await api('PUT', 'out/' + id, { state, ...(desc ? { car: desc } : {}), ...(until ? { until } : {}) });
+  console.log('Result:', state); process.exit(0);
 }
 
 let step = 'opening the site', sent = false, browser;
@@ -86,9 +85,50 @@ try {
   };
   const optional = async (label, want) => { try { await pick(label, want); } catch { await page.keyboard.press('Escape'); console.log('Skipped an optional field'); } };
 
+  // Guests without a login are asked for a texted code, so sign in with the resident's own account first.
+  const signIn = async () => {
+    const password = process.env.PARKING_PASSWORD; if (!password) await finish('nologin');
+    await page.goto(url.origin + '/login', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    const pw = page.locator('input[type=password]').first(), tel = page.locator('xpath=(//input[@type="password"]/preceding::input[not(@type="hidden") and not(@type="checkbox")])[last()]');
+    await pw.waitFor({ timeout: 30000 }); await page.waitForTimeout(1500);
+    const digits = me.phone.replace(/\D/g, '').slice(-10);
+    for (let i = 0; i < 4 && clean2(await tel.inputValue()).slice(-10) !== digits; i++) {
+      await tel.click(); await page.waitForTimeout(400 + i * 400);
+      await tel.press('ControlOrMeta+a'); await tel.press('Delete'); await tel.press('Home');
+      await tel.pressSequentially(digits, { delay: 70 + i * 40 }); await page.waitForTimeout(300);
+    }
+    await pw.fill(password); await pw.press('Enter');
+    const gone = () => page.waitForURL(u => !u.pathname.startsWith('/login'), { timeout: 12000 }).then(() => true, () => false);
+    if (await gone()) return;
+    if (await captcha()) await finish('blocked');
+    if (await page.getByText(/verification code|6-digit|verify your/i).first().isVisible().catch(() => false)) await finish('needcode');
+    await page.getByRole('button', { name: /^log ?in$/i }).last().click().catch(() => {});
+    if (!(await gone())) await finish('badlogin');
+  };
+  // The resident's own list of visitor permits is the final word on whether a car is registered.
+  const activeUntil = async () => {
+    await page.goto(url.origin + '/visitors', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await page.getByText(/PLATE #|No records found/i).first().waitFor({ timeout: 20000 });
+    await page.waitForTimeout(800);
+    const text = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+    for (const block of text.split(/Visitor Parking/).slice(1)) {
+      if (clean((/PLATE # (\S+)/i.exec(block) || [])[1]) !== plate) continue;
+      const d = /EXPIRES?\b[^(]*\((\d+)\/(\d+)\/(\d+) (\d+):(\d+) (AM|PM) C([SD])T\)/i.exec(block); if (!d) continue;
+      const until = Date.UTC(+d[3], d[1] - 1, +d[2], (+d[4] % 12) + (d[6].toUpperCase() === 'PM' ? 12 : 0) + (d[7].toUpperCase() === 'S' ? 6 : 5), +d[5]);
+      if (until > Date.now()) return until;
+    }
+    return 0;
+  };
+  if (kind !== 'lookup') {
+    step = 'signing in'; await signIn();
+    step = 'checking current permits';
+    if (kind === 'register') { const until = await activeUntil(); if (until) await finish('approved', until); } // one permit per car at a time
+  }
+
+  step = 'opening the site';
   const res = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 45000 });
-  if (res && [401, 403, 429].includes(res.status())) await finish('blocked', 1);
-  if (await captcha()) await finish('blocked', 1);
+  if (res && [401, 403, 429].includes(res.status())) await finish('blocked');
+  if (await captcha()) await finish('blocked');
 
   step = 'opening the visitor form';
   // "Visitor" is listed next to "Temporary"; take the button nearest to the Visitor heading.
@@ -123,10 +163,10 @@ try {
   await page.getByText(new RegExp(`Permit valid for\\s*${DAYS} Day`)).waitFor();
 
   step = 'filling in the resident details';
-  await box(/^Name/).fill(me.name);
-  const phone = me.phone.replace(/\D/g, '').slice(-10); await typeChecked(/^Phone/, phone);
-  await box(/^Email/).fill(me.email);
-  await box(/^Apt/).fill(me.unit);
+  const phone = me.phone.replace(/\D/g, '').slice(-10);
+  // Signed in, these are already filled and partly locked; only fill what is empty or different.
+  for (const [l, v] of [[/^Name/, me.name], [/^Email/, me.email], [/^Apt/, me.unit]]) if ((await box(l).inputValue()).trim() !== v && await box(l).isEnabled()) await box(l).fill(v);
+  if (clean2(await box(/^Phone/).inputValue()) !== phone && await box(/^Phone/).isEnabled()) await typeChecked(/^Phone/, phone);
   // Spots are not numbered here, so the house number stands in whenever the site insists on one.
   const space = box(/^Parking Space/);
   if (await page.locator('label').filter({ hasText: /^Parking Space.*\*/ }).count()) await space.fill(me.unit);
@@ -134,29 +174,33 @@ try {
   step = 'double-checking the form';
   if (clean2(await p.inputValue()) !== plate) { step = 'checking the plate box'; throw new Error(); }
   if (clean2(await box(/^Phone/).inputValue()) !== phone) { step = 'checking the phone box'; throw new Error(); }
-  for (const [l, v] of [[/^Name/, me.name], [/^Email/, me.email], [/^Apt/, me.unit]]) if ((await box(l).inputValue()).trim() !== v) { step = 'checking the resident details'; throw new Error(); }
-  if (await captcha()) await finish('blocked', 1);
-  if (kind === 'practice') await finish('practice');
+  for (const [l, v] of [[/^Apt/, me.unit]]) if ((await box(l).inputValue()).trim() !== v) { step = 'checking the resident details'; throw new Error(); }
+  if (await captcha()) await finish('blocked');
 
   step = 'submitting';
   const done = page.getByText(/request is processing|permit (request )?(has been |was )?(submitted|issued|approved|created|requested)|success/i).first();
   const confirm = page.locator('[role=dialog],[role=alertdialog]').getByRole('button', { name: /^confirm/i }).first();
   const needSpace = page.getByText(/parking space.*(required|enter|select)|(required|enter|select).*parking space/i).first();
   const go = page.getByRole('button', { name: 'Request Parking' });
-  sent = true; // from here on an error means "check", never "nothing happened"
+  const refused = page.locator('[role=dialog],[role=alertdialog],.p-toast-message').filter({ hasText: /\berror\b|already|not allowed|exceed|unable|failed|cannot|can't/i }).first();
+  sent = kind !== 'practice'; // from here on an error means "check", never "nothing happened"
   await go.click();
-  await confirm.or(done).or(needSpace).first().waitFor();
+  await confirm.or(done).or(needSpace).or(refused).first().waitFor();
   if (await needSpace.isVisible() && !(await confirm.isVisible()) && !(await space.inputValue())) { await space.fill(me.unit); await go.click(); await confirm.or(done).first().waitFor(); }
   if (await confirm.isVisible()) {
     // The confirmation repeats the plate; stop if it is not ours.
     const dlg = page.locator('[role=dialog],[role=alertdialog]').last();
     const inputs = await dlg.locator('input:not([type=checkbox])').evaluateAll(els => els.map(e => e.value));
     if (!(inputs.join(' ') + ' ' + (await dlg.innerText())).toUpperCase().includes(plate)) { sent = false; throw new Error('confirmation shows another plate'); }
+    if (kind === 'practice') { await dlg.getByRole('button', { name: /^cancel/i }).click(); await finish('practice'); }
     await confirm.click();
   }
-  await done.waitFor({ timeout: 25000 });
-  await finish('requested');
+  if (kind === 'practice') throw new Error();
+  const outcome = await done.or(refused).first().waitFor({ timeout: 25000 }).then(async () => (await refused.isVisible()) ? 'refused' : 'requested', () => 'unsure');
+  step = 'confirming on the permit list';
+  for (let i = 0; i < 3; i++) { const until = await activeUntil().catch(() => 0); if (until) await finish('approved', until); await page.waitForTimeout(3000); }
+  await finish(outcome);
 } catch {
   console.log('Stopped while', step); // no error text: it can contain what was typed
-  await finish(sent ? 'unsure' : 'failed', 1).catch(() => process.exit(1));
+  await finish(sent ? 'unsure' : 'failed').catch(() => process.exit(1));
 }
