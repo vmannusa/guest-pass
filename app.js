@@ -47,7 +47,8 @@ function status(c) {
   const l = c.last; if (!l) return null; const end = l.at + DAYS * DAY;
   if (l.state === 'working') return Date.now() - l.at > 7 * 6e4 ? ['warn', 'No answer from the robot. Check your email'] : ['', l.kind === 'lookup' ? 'Looking up the car' : l.kind === 'practice' ? 'Practicing, about a minute' : 'Registering, about a minute'];
   if (l.state === 'requested') return end > Date.now() ? ['ok', 'Requested until ' + when(end)] : null;
-  return { unsure: ['warn', 'Not sure it went through. Check your email'], blocked: ['bad', 'The parking site blocked the robot'], failed: ['bad', 'Did not go through. Try again'], practice: ['ok', 'Practice run worked'] }[l.state] || null;
+  if (l.state === 'approved') return l.until > Date.now() ? ['ok', 'Approved until ' + when(l.until)] : null;
+  return { nologin: ['bad', 'Add the PARKING_PASSWORD secret on GitHub'], badlogin: ['bad', 'Parking login failed. Update the PARKING_PASSWORD secret'], needcode: ['bad', 'The parking site wants a texted code. Use the parking app'], refused: ['bad', 'The parking site said no. Use the parking app'], unsure: ['warn', 'Not sure it went through. Check your email'], blocked: ['bad', 'The parking site blocked the robot'], failed: ['bad', 'Did not go through. Try again'], practice: ['ok', 'Practice run worked'] }[l.state] || null;
 }
 const title = c => c.name || carDesc(c) || 'No name yet';
 function draw() {

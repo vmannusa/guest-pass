@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 - 2026-12-26
+- The robot signs in to the parking site, which skips the texted code.
+- Checks the Visitors Permit list first, so a car with a permit is not submitted twice, and again afterward to confirm the approval and its end time.
+- Practice run now goes all the way to the confirmation and cancels.
+- No more GitHub failure emails for results the app already shows.
+
 ## 2.0.1 - 2026-12-25
 - The robot waits for boxes that reformat themselves, checks what it typed and retypes if needed.
 

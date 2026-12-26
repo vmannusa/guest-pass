@@ -29,7 +29,8 @@ async function submit(c) {
     await db.ref(`in/${door}/${id}`).set({ ...c, at: Date.now() });
     out.on('value', s => {
       const v = s.val(); if (!v) return;
-      if (v.state === 'requested') end(`You're set. ${c.plate}${v.car ? ' (' + v.car + ')' : ''} is requested until ${when(v.until)}.`, 'good');
+      if (v.state === 'approved') end(`You're set. ${c.plate}${v.car ? ' (' + v.car + ')' : ''} is approved until ${when(v.until)}.`, 'good');
+      else if (v.state === 'requested') end(`You're set. ${c.plate}${v.car ? ' (' + v.car + ')' : ''} was requested for ${DAYS} days. Ask ${info.host} to check for the approval email.`, 'good');
       else if (v.state === 'unsure') end(`We can't tell if that went through. Ask ${info.host} to check for the approval email before leaving your car.`, 'bad');
       else if (v.state !== 'working') end(`That did not go through, so you are not registered yet. Tell ${info.host} before leaving your car.`, 'bad');
     });

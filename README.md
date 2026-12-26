@@ -14,12 +14,13 @@ No names, plates or addresses are in this repo or its logs.
 ## Setup
 1. Publish `database.rules.json` in Firebase > Realtime Database > Rules.
 2. Open the app and sign in with Google. In Settings, tap **Copy robot key** and save it in this repo as the Actions secret `ROBOT_KEY`.
-3. Create a fine-grained GitHub token for only this repo with **Actions: read and write**. In the Apps Script project, add it as the script property `GITHUB_TOKEN`.
-4. Run `checkSetup` once, then deploy as a web app: run as **Me**, access **Anyone**. Paste the `/exec` address into the app's Settings.
-5. Tap **Practice run**. It fills in the real form and stops before submitting.
+3. Add your smart-parking.app password as the Actions secret `PARKING_PASSWORD`. The robot signs in as you, because the site texts a code to anyone who is not signed in.
+4. Create a fine-grained GitHub token for only this repo with **Actions: read and write**. In the Apps Script project, add it as the script property `GITHUB_TOKEN`.
+5. Run `checkSetup` once, then deploy as a web app: run as **Me**, access **Anyone**. Paste the `/exec` address into the app's Settings.
+6. Tap **Practice run**. It signs in, fills in the real form, checks the confirmation and cancels.
 
 ## Good to know
-- "Requested" means the parking site accepted the request. The approval email is the proof of a permit.
+- "Approved" means the robot saw the permit on your Visitors Permit list. A car that already has a permit is not submitted again.
 - If the site shows a CAPTCHA or refuses the robot, the robot stops and says so.
 - The robot key and the family link both open the whole list. The guest link does not.
 - Update the token in the script property when it expires.
