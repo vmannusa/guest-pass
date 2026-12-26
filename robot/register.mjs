@@ -72,6 +72,18 @@ try {
     if (!(await opt.isVisible().catch(() => false))) { await page.keyboard.type(want); await page.waitForTimeout(600); }
     await opt.click({ timeout: 5000 });
   };
+  // Some boxes reformat themselves just after they get focus and drop early keystrokes: pause, type, read back, retry.
+  const clean2 = v => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const typeChecked = async (label, text) => {
+    for (let i = 0; i < 4; i++) {
+      const b = box(label);
+      await b.click(); await page.waitForTimeout(400 + i * 400);
+      if (clean2(await b.inputValue())) { await b.press('ControlOrMeta+a'); await b.press('Delete'); await page.waitForTimeout(200); }
+      await b.press('Home');
+      await b.pressSequentially(text, { delay: 70 + i * 40 }); await page.waitForTimeout(300);
+      if (clean2(await b.inputValue()) === text) return;
+    }
+  };
   const optional = async (label, want) => { try { await pick(label, want); } catch { await page.keyboard.press('Escape'); console.log('Skipped an optional field'); } };
 
   const res = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -91,7 +103,7 @@ try {
 
   step = 'filling in the car';
   if (car.vanity) await page.getByLabel('Vanity Plate').first().check({ force: true });
-  const p = box(/^License Plate/); await p.click(); await p.pressSequentially(plate, { delay: 60 });
+  const p = box(/^License Plate/); await typeChecked(/^License Plate/, plate);
   // The site often knows the car from its plate; choosing it fills in make, model and color.
   const known = page.getByRole('option').filter({ hasText: plate }).first();
   const hit = await known.click({ timeout: 6000 }).then(() => true, () => false);
@@ -112,7 +124,7 @@ try {
 
   step = 'filling in the resident details';
   await box(/^Name/).fill(me.name);
-  await box(/^Phone/).click(); await box(/^Phone/).pressSequentially(me.phone.replace(/\D/g, ''), { delay: 30 });
+  const phone = me.phone.replace(/\D/g, '').slice(-10); await typeChecked(/^Phone/, phone);
   await box(/^Email/).fill(me.email);
   await box(/^Apt/).fill(me.unit);
   // Spots are not numbered here, so the house number stands in whenever the site insists on one.
@@ -120,8 +132,9 @@ try {
   if (await page.locator('label').filter({ hasText: /^Parking Space.*\*/ }).count()) await space.fill(me.unit);
 
   step = 'double-checking the form';
-  if ((await p.inputValue()).trim().toUpperCase() !== plate) throw new Error('plate mismatch');
-  if ((await box(/^Phone/).inputValue()).replace(/\D/g, '').slice(-10) !== me.phone.replace(/\D/g, '').slice(-10)) throw new Error('phone mismatch');
+  if (clean2(await p.inputValue()) !== plate) { step = 'checking the plate box'; throw new Error(); }
+  if (clean2(await box(/^Phone/).inputValue()) !== phone) { step = 'checking the phone box'; throw new Error(); }
+  for (const [l, v] of [[/^Name/, me.name], [/^Email/, me.email], [/^Apt/, me.unit]]) if ((await box(l).inputValue()).trim() !== v) { step = 'checking the resident details'; throw new Error(); }
   if (await captcha()) await finish('blocked', 1);
   if (kind === 'practice') await finish('practice');
 
