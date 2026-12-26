@@ -21,3 +21,4 @@ jobs:
         working-directory: robot
         env:
           ROBOT_KEY: ${{ secrets.ROBOT_KEY }}
+          PARKING_PASSWORD: ${{ secrets.PARKING_PASSWORD }}
