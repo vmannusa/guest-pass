@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.0.1 - 2026-12-25
+- The robot waits for boxes that reformat themselves, checks what it typed and retypes if needed.
+
 ## 2.0.0 - 2026-12-25
 - Always registers for 3 days.
 - Guest page: friends and family register their own car from a link and are saved to the list.
