@@ -26,8 +26,8 @@ if (from === 'h') {
   const job = await api('GET', `homes/${HOME}/jobs/${id}`); if (!job) stop('Request not found');
   await api('DELETE', `homes/${HOME}/jobs/${id}`); // each request is used once
   if (Date.now() - job.at > 30 * 60e3) stop('Request is too old');
-  kind = ['register', 'lookup', 'practice'].includes(job.kind) ? job.kind : stop('Unknown request');
-  car = cars.find(c => c.id === job.car) || stop('Car not found');
+  kind = ['register', 'lookup', 'practice', 'sync'].includes(job.kind) ? job.kind : stop('Unknown request');
+  if (kind !== 'sync') car = cars.find(c => c.id === job.car) || stop('Car not found');
 } else {
   const req = home.door && await api('GET', `in/${home.door}/${id}`); if (!req) stop('Request not found');
   await api('DELETE', `in/${home.door}/${id}`);
@@ -38,13 +38,14 @@ if (from === 'h') {
   if (!car.name) car.name = String(req.name || '').slice(0, 40);
   await api('PUT', `homes/${HOME}/cars/${car.id}`, car);
 }
-const { me } = home, plate = clean(car.plate), at = Date.now();
+const { me } = home, plate = clean(car?.plate), at = Date.now();
 const mark = (state, until) => api('PUT', `homes/${HOME}/cars/${car.id}/last`, { state, kind, at, ...(until ? { until } : {}) });
-if (kind !== 'lookup') await mark('working');
+if (kind === 'register' || kind === 'practice') await mark('working');
 
 const found = {};
 // Every handled outcome is shown in the app, so the run itself counts as fine and GitHub sends no failure email.
 async function finish(state, until) {
+  if (kind === 'sync') { await api('PUT', `homes/${HOME}/sync`, { state, at: Date.now() }); console.log('Result:', state); process.exit(0); }
   if (Object.keys(found).length) await api('PATCH', `homes/${HOME}/cars/${car.id}`, found);
   if (kind === 'lookup') { if (car.last?.state === 'working') await api('DELETE', `homes/${HOME}/cars/${car.id}/last`); }
   else await mark(state, until);
@@ -106,22 +107,51 @@ try {
     if (!(await gone())) await finish('badlogin');
   };
   // The resident's own list of visitor permits is the final word on whether a car is registered.
-  const activeUntil = async () => {
-    await page.goto(url.origin + '/visitors', { waitUntil: 'domcontentloaded', timeout: 45000 });
+  const readList = async tab => {
+    await page.goto(`${url.origin}/visitors?tab=${tab}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.getByText(/PLATE #|No records found/i).first().waitFor({ timeout: 20000 });
-    await page.waitForTimeout(800);
-    const text = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+    await page.waitForTimeout(1000);
+    const text = (await page.locator('body').innerText()).replace(/\s+/g, ' '), out = [];
     for (const block of text.split(/Visitor Parking/).slice(1)) {
-      if (clean((/PLATE # (\S+)/i.exec(block) || [])[1]) !== plate) continue;
-      const d = /EXPIRES?\b[^(]*\((\d+)\/(\d+)\/(\d+) (\d+):(\d+) (AM|PM) C([SD])T\)/i.exec(block); if (!d) continue;
+      const p = clean((/PLATE # (\S+)/i.exec(block) || [])[1]);
+      const d = /EXPIRE[SD]\b[^(]*\((\d+)\/(\d+)\/(\d+) (\d+):(\d+) (AM|PM) C([SD])T\)/i.exec(block); if (!p || !d) continue;
       const until = Date.UTC(+d[3], d[1] - 1, +d[2], (+d[4] % 12) + (d[6].toUpperCase() === 'PM' ? 12 : 0) + (d[7].toUpperCase() === 'S' ? 6 : 5), +d[5]);
-      if (until > Date.now()) return until;
+      if ((until > Date.now()) !== (tab === 'active')) continue;
+      out.push({ plate: p, until, nick: ((/^ ?\(([^)]*)\)/.exec(block) || [])[1] || '').trim(), by: ((/NAME (.+?) \(?\d{3}\)? ?\d/i.exec(block) || [])[1] || '').trim() });
     }
-    return 0;
+    return out;
+  };
+  // Copy what the site says onto the saved cars. Only plates, names and end times are kept, never phone numbers.
+  const saveActive = async active => {
+    const up = {};
+    for (const c of cars) {
+      const now = active.find(a => a.plate === clean(c.plate));
+      if (now) up[`cars/${c.id}/permit`] = { until: now.until };
+      else if (c.permit?.until > Date.now()) up[`cars/${c.id}/permit`] = { until: Date.now() }; // canceled early
+    }
+    if (Object.keys(up).length) await api('PATCH', 'homes/' + HOME, up);
+  };
+  const activeUntil = async () => { const a = await readList('active'); await saveActive(a); return a.find(x => x.plate === plate)?.until || 0; };
+  const syncAll = async () => {
+    const active = await readList('active'), all = [...active, ...await readList('expired')], up = {}, plates = {}, byWho = {};
+    for (const x of all) { (plates[x.plate] ||= []).push(x); (byWho[x.by] ||= new Set()).add(x.plate); }
+    const host = x => x.by === me.name || byWho[x.by].size > 2; // someone who registers many cars is a host, not the driver
+    await saveActive(active);
+    for (const [pl, list] of Object.entries(plates)) {
+      list.sort((a, b) => b.until - a.until);
+      const c = cars.find(c => clean(c.plate) === pl), own = list.find(x => !host(x)), real = n => n && !/^my car/i.test(n) ? n : '';
+      if (c) { if (list[0].until <= Date.now()) up[`cars/${c.id}/permit`] = { until: list[0].until }; if (c.name) continue; }
+      else if (home.hidden?.[pl]) continue; // deleted in the app on purpose
+      const nick = real(own ? own.nick : list.map(x => x.nick).find(real)), name = (own ? own.by + (nick ? ` (${nick})` : '') : nick || '').slice(0, 40);
+      if (c) { if (name) up[`cars/${c.id}/name`] = name; }
+      else { const cid = 'p' + pl.toLowerCase(); up['cars/' + cid] = { id: cid, plate: pl, name, state: 'Texas', make: '', model: '', color: '', vanity: false, permit: { until: list[0].until }, ...(name || !list[0].by ? {} : { by: list[0].by.slice(0, 40) }) }; }
+    }
+    if (Object.keys(up).length) await api('PATCH', 'homes/' + HOME, up);
   };
   if (kind !== 'lookup') {
     step = 'signing in'; await signIn();
     step = 'checking current permits';
+    if (kind === 'sync') { await syncAll(); await finish('ok'); }
     if (kind === 'register') { const until = await activeUntil(); if (until) await finish('approved', until); } // one permit per car at a time
   }
 
