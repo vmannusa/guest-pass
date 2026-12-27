@@ -174,6 +174,10 @@ try {
     if (kind === 'register') { const until = await activeUntil(); if (until) await finish('approved', until); } // one permit per car at a time
   }
 
+  // Each car gets a few days a week. Ask for the full stay, and if the site says fewer are left, ask again for exactly those.
+  let outcome;
+  for (let days = DAYS; ;) {
+  says = ''; sent = false;
   step = 'opening the site';
   const res = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 45000 });
   if (res && [401, 403, 429].includes(res.status())) await finish('blocked');
@@ -208,10 +212,12 @@ try {
   await box(/^Nickname/).fill(car.name || '');
 
   step = 'choosing the days';
-  await page.getByRole('button', { name: 'Change' }).last().click();
-  await page.getByRole('combobox').filter({ hasText: /^\s*1 Day\s*$/ }).click();
-  await page.getByRole('option', { name: `${DAYS} Days` }).click();
-  await page.getByText(new RegExp(`Permit valid for\\s*${DAYS} Day`)).waitFor();
+  if (days > 1) {
+    await page.getByRole('button', { name: 'Change' }).last().click();
+    await page.getByRole('combobox').filter({ hasText: /^\s*1 Day\s*$/ }).click();
+    await page.getByRole('option', { name: `${days} Days` }).click();
+  }
+  await page.getByText(new RegExp(`Permit valid for\\s*${days} Day`)).waitFor();
 
   step = 'filling in the resident details';
   const phone = me.phone.replace(/\D/g, '').slice(-10);
@@ -234,7 +240,7 @@ try {
   const needSpace = page.getByText(/parking space.*(required|enter|select)|(required|enter|select).*parking space/i).first();
   const go = page.getByRole('button', { name: 'Request Parking' });
   const refused = page.getByText(/^\s*(Error|Warning|Alert|Sorry)\s*!?\s*$/i).or(page.locator('[role=dialog],[role=alertdialog],.p-toast-message').filter({ hasText: /\berror\b|already|not allowed|exceed|unable|failed|cannot|can't/i })).filter({ visible: true }).first();
-  const listen = async () => { if (await refused.isVisible().catch(() => false)) says = ((await page.locator('body').innerText()).replace(/\s+/g, ' ').split(/\b(?:Error|Warning|Alert|Sorry)\b!?/).pop() || '').replace(/ ?OK ?$/, '').trim().slice(0, 200); };
+  const listen = async () => { if (await refused.isVisible().catch(() => false)) says = ((await page.locator('body').innerText()).replace(/\s+/g, ' ').split(/\b(?:Error|Warning|Alert|Sorry)\b!?/).pop() || '').replace(/ ?OK ?$/, '').trim().slice(0, 300); };
   sent = kind !== 'practice'; // from here on an error means "check", never "nothing happened"
   await go.click();
   await confirm.or(done).or(needSpace).or(refused).first().waitFor();
@@ -249,8 +255,14 @@ try {
   }
   else await listen();
   if (kind === 'practice') { if (says) await finish('refused'); throw new Error(); }
-  const outcome = await done.or(refused).first().waitFor({ timeout: 25000 }).then(async () => (await refused.isVisible()) ? 'refused' : 'requested', () => 'unsure');
+  outcome = await done.or(refused).first().waitFor({ timeout: 25000 }).then(async () => (await refused.isVisible()) ? 'refused' : 'requested', () => 'unsure');
   await listen();
+  const left = outcome === 'refused' && /permit limit/i.test(says) ? Number((/(\d+) days? remaining/i.exec(says) || [0, 0])[1]) : -1;
+  if (left > 0 && left < days) { console.log('Weekly limit: asking for the days left'); days = left; continue; }
+  if (left === 0) await finish('limit');
+  break;
+  }
+
   step = 'confirming on the permit list';
   // Approvals usually land within a minute or two, so keep looking for about two and a half minutes before giving up.
   for (let i = 0; i < (outcome === 'refused' ? 2 : 12); i++) { const until = await activeUntil().catch(() => 0); if (until) await finish('approved', until); await page.waitForTimeout(TEST ? 500 : i < 3 ? 4000 : 12000); }
