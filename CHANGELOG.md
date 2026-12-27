@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0 - 2026-12-26
+- Active and expired permits, read from the parking site itself, including ones made in the parking app.
+- One-tap Renew on expired permits.
+- A photo of a saved car's plate registers it right away. A new plate needs one tap, after you compare it with the photo.
+- Checks by itself when opened, plus a Refresh button.
+- Guests from the permit history are added to the list.
+
 ## 2.1.0 - 2026-12-26
 - The robot signs in to the parking site, which skips the texted code.
 - Checks the Visitors Permit list first, so a car with a permit is not submitted twice, and again afterward to confirm the approval and its end time.

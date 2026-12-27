@@ -11,7 +11,7 @@
 <title>Guest Pass</title>
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=3">
+<link rel="stylesheet" href="app.css?v=4">
 <link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
@@ -21,6 +21,7 @@
   <div id="signin" hidden><p>Sign in once to save your list and turn on the robot.</p><button id="btnSign" class="go">Sign in with Google</button></div>
   <div class="tools"><input id="search" type="search" placeholder="Name, plate or car" aria-label="Find a name, plate or car" autocomplete="off" autocorrect="off" spellcheck="false"><button id="btnPhoto">Photo</button></div>
   <input type="file" id="photo" accept="image/*" hidden>
+  <div id="syncbar" hidden><span id="syncText"></span><button id="btnSync" class="quiet">Refresh</button></div>
   <ul id="list"></ul>
 </main>
 <footer id="bar" hidden><button id="btnGo" class="go"></button></footer>
@@ -37,7 +38,7 @@
   <label>Color<select name="color"></select></label>
   <label class="check"><input type="checkbox" name="vanity"> Vanity plate</label>
   <p class="hint">Leave these blank and the robot looks them up from the plate.</p></details>
-  <button type="submit" value="go" class="go wide">Save and register</button>
+  <button type="submit" value="go" class="go wide">Register for 3 days</button>
   <div class="row"><button type="button" id="btnDel" class="danger">Delete</button><span></span><button type="button" class="quiet" data-close>Cancel</button><button type="submit" value="save">Save</button></div>
 </form></dialog>
 
@@ -71,8 +72,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="config.js?v=3"></script>
-<script src="lib.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="lib.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

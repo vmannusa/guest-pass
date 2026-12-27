@@ -23,7 +23,7 @@ function connect() {
       if (local.me?.name && !data.me.name) up.me = data.me = local.me;
       if (Object.keys(up).length) setTimeout(() => ref.update(up).catch(oops));
     }
-    store('data', data); draw(); share();
+    store('data', data); draw(); share(); autoSync();
   }, () => notice('Could not open the shared list. Sign in again from Settings.'));
 }
 firebase.auth().onAuthStateChanged(async u => {
@@ -43,36 +43,73 @@ function put(path, v) {
   store('data', data); draw(); return ref ? ref.child(path).set(v).catch(oops) : Promise.resolve();
 }
 
+const live = c => c.permit?.until > Date.now(), busy = c => c.last?.state === 'working' && Date.now() - c.last.at < 7 * 6e4;
+const PROBLEM = { nologin: 'Add the PARKING_PASSWORD secret on GitHub', badlogin: 'Parking login failed. Update the PARKING_PASSWORD secret', needcode: 'The parking site wants a texted code. Use the parking app', refused: 'The parking site said no. Use the parking app', unsure: 'Not sure it went through. Check your email', blocked: 'The parking site blocked the robot', failed: 'Did not go through. Try again' };
 function status(c) {
-  const l = c.last; if (!l) return null; const end = l.at + DAYS * DAY;
-  if (l.state === 'working') return Date.now() - l.at > 7 * 6e4 ? ['warn', 'No answer from the robot. Check your email'] : ['', l.kind === 'lookup' ? 'Looking up the car' : l.kind === 'practice' ? 'Practicing, about a minute' : 'Registering, about a minute'];
-  if (l.state === 'requested') return end > Date.now() ? ['ok', 'Requested until ' + when(end)] : null;
-  if (l.state === 'approved') return l.until > Date.now() ? ['ok', 'Approved until ' + when(l.until)] : null;
-  return { nologin: ['bad', 'Add the PARKING_PASSWORD secret on GitHub'], badlogin: ['bad', 'Parking login failed. Update the PARKING_PASSWORD secret'], needcode: ['bad', 'The parking site wants a texted code. Use the parking app'], refused: ['bad', 'The parking site said no. Use the parking app'], unsure: ['warn', 'Not sure it went through. Check your email'], blocked: ['bad', 'The parking site blocked the robot'], failed: ['bad', 'Did not go through. Try again'], practice: ['ok', 'Practice run worked'] }[l.state] || null;
+  const l = c.last;
+  if (busy(c)) return ['', l.kind === 'lookup' ? 'Looking up the car' : l.kind === 'practice' ? 'Practicing, about a minute' : 'Registering, about a minute'];
+  if (l?.state === 'practice' && Date.now() - l.at < 6e5) return ['ok', 'Practice run worked'];
+  if (live(c)) return ['ok', 'Approved until ' + when(c.permit.until)];
+  if (l && Date.now() - l.at < DAY && l.at > (c.permit?.until || 0) - DAYS * DAY) {
+    if (l.state === 'working') return ['warn', 'No answer from the robot. Check your email'];
+    if (l.state === 'practice') return ['ok', 'Practice run worked'];
+    if (l.state === 'requested') return ['warn', 'Requested. Waiting to see the approval'];
+    if (PROBLEM[l.state]) return [l.state === 'unsure' ? 'warn' : 'bad', PROBLEM[l.state]];
+  }
+  return c.permit ? ['', 'Ended ' + when(c.permit.until)] : null;
 }
 const title = c => c.name || carDesc(c) || 'No name yet';
-function draw() {
-  const q = $('#search').value.trim(), ul = $('#list'); ul.textContent = '';
-  for (const id of picked) if (!data.cars[id]) picked.delete(id);
-  let rows = cars().map(c => [q ? matchScore(c, q) : 0, c]).filter(r => r[0] < Infinity);
-  rows.sort((a, b) => a[0] - b[0] || (b[1].last?.at || 0) - (a[1].last?.at || 0) || title(a[1]).localeCompare(title(b[1])));
-  for (const [, c] of rows) {
-    const li = el('li', picked.has(c.id) ? 'on' : ''), b = el('button', 'pick'), s = status(c), txt = el('span', 'txt');
-    b.setAttribute('aria-pressed', picked.has(c.id));
-    txt.append(el('span', 'who', title(c)));
-    const sub = c.name ? carDesc(c) : 'No name yet'; if (sub && sub !== title(c)) txt.append(el('span', 'sub', sub));
-    if (s) txt.append(el('span', 'sub ' + s[0], s[1]));
-    b.append(plateEl(c), txt);
-    b.onclick = () => { picked.has(c.id) ? picked.delete(c.id) : picked.add(c.id); draw(); };
-    const e = el('button', 'edit', 'Edit'); e.setAttribute('aria-label', 'Edit ' + title(c) + ' ' + c.plate); e.onclick = () => openCar(c);
-    li.append(b, e); ul.append(li);
+let older = false;
+function row(c) {
+  const on = live(c), li = el('li', picked.has(c.id) ? 'on' : ''), b = el('button', 'pick'), s = status(c), txt = el('span', 'txt'), act = el('span', 'act');
+  txt.append(el('span', 'who', title(c)));
+  const sub = c.name ? carDesc(c) : c.by ? 'Added by ' + c.by : 'No name yet'; if (sub && sub !== title(c)) txt.append(el('span', 'sub', sub));
+  if (s) txt.append(el('span', 'sub ' + s[0], s[1]));
+  b.append(plateEl(c), txt);
+  if (on || busy(c)) b.disabled = true; // one permit per car at a time
+  else { b.setAttribute('aria-pressed', picked.has(c.id)); b.onclick = () => { picked.has(c.id) ? picked.delete(c.id) : picked.add(c.id); draw(); }; }
+  if (c.permit && !on && !busy(c)) {
+    const r = el('button', 'go renew', 'Renew'); r.setAttribute('aria-label', `Renew ${title(c)} ${c.plate} for ${DAYS} days`);
+    r.onclick = () => { const m = setupGap(); if (m) return notice(m); picked.delete(c.id); notice(''); send(c, 'register'); }; act.append(r);
   }
-  const p = cleanPlate(q), isPlate = p.length >= 5 && p.length <= 8 && /\d/.test(p) && !q.includes(' ') && !(rows[0]?.[0] <= 4);
-  if (isPlate) { const li = el('li'), b = el('button', 'new', 'Add ' + p + ' as a new car'); b.onclick = () => openCar(null, { plate: p }); li.append(b); ul.append(li); }
-  else if (!rows.length) ul.append(el('li', 'empty', q ? 'No match. Type a full plate or take a photo to add it.' : 'No cars yet. Take a photo of a plate, or import your list from Settings.'));
+  const e = el('button', 'edit', 'Edit'); e.setAttribute('aria-label', 'Edit ' + title(c) + ' ' + c.plate); e.onclick = () => openCar(c); act.append(e);
+  li.append(b, act); return li;
+}
+function draw() {
+  const q = $('#search').value.trim(), ul = $('#list'), all = cars(), scroll = scrollY; ul.textContent = '';
+  for (const id of picked) if (!data.cars[id] || live(data.cars[id])) picked.delete(id);
+  const byName = (a, b) => title(a).localeCompare(title(b)), group = (name, list) => { if (list.length) ul.append(el('li', 'head', name), ...list.map(row)); };
+  if (q) {
+    const rows = all.map(c => [matchScore(c, q), c]).filter(r => r[0] < Infinity).sort((a, b) => a[0] - b[0] || (b[1].permit?.until || 0) - (a[1].permit?.until || 0) || byName(a[1], b[1]));
+    ul.append(...rows.map(r => row(r[1])));
+    const p = cleanPlate(q), isPlate = p.length >= 5 && p.length <= 8 && /\d/.test(p) && !q.includes(' ') && !(rows[0]?.[0] <= 4);
+    if (isPlate) { const li = el('li'), b = el('button', 'new', 'Add ' + p + ' as a new car'); b.onclick = () => openCar(null, { plate: p }); li.append(b); ul.append(li); }
+    else if (!rows.length) ul.append(el('li', 'empty', 'No match. Type a full plate or take a photo to add it.'));
+  } else {
+    const past = all.filter(c => c.permit && !live(c)).sort((a, b) => b.permit.until - a.permit.until), recent = past.filter(c => busy(c) || Date.now() - c.permit.until < 14 * DAY), rest = past.length - recent.length;
+    group('Active permits', all.filter(live).sort((a, b) => a.permit.until - b.permit.until));
+    group('Expired', older ? past : recent);
+    if (rest) { const li = el('li', 'plain'), b = el('button', 'quiet', older ? 'Show fewer' : `Show ${rest} older`); b.onclick = () => { older = !older; draw(); }; li.append(b); ul.append(li); }
+    group(past.length || all.some(live) ? 'Not registered yet' : 'Cars', all.filter(c => !c.permit).sort(byName));
+    if (!all.length) ul.append(el('li', 'empty', 'No cars yet. Take a photo of a plate, or import your list from Settings.'));
+  }
   $('#signin').hidden = !!(user || home);
   $('#bar').hidden = !picked.size; $('#btnGo').textContent = `Register ${picked.size} ${picked.size === 1 ? 'car' : 'cars'} for ${DAYS} days`;
+  const y = data.sync, going = syncing(); $('#syncbar').hidden = !!setupGap();
+  $('#btnSync').disabled = going; $('#btnSync').textContent = going ? 'Checking' : 'Refresh';
+  $('#syncText').textContent = going ? 'Checking the parking site, about a minute' : y?.state === 'ok' ? 'Permits checked ' + when(y.at) : y && y.state !== 'asked' ? PROBLEM[y.state] || 'Could not check permits' : y ? 'The last check did not finish' : 'Permits not checked yet';
+  scrollTo(0, scroll);
 }
+
+// ---- keeping permits in step with the parking site ----
+const syncing = () => data.sync?.state === 'asked' && Date.now() - data.sync.at < 4 * 6e4;
+async function syncNow() {
+  if (setupGap() || syncing()) return; const job = rid(), was = data.sync || null;
+  put('sync', { state: 'asked', at: Date.now() });
+  try { await ref.child('jobs/' + job).set({ kind: 'sync', at: Date.now() }); await ringBell(data.bell, 'h:' + job); } catch (e) { put('sync', was); notice(e.message); }
+}
+// Opening the app after a while checks by itself. A login problem waits for a tap, so it does not keep trying.
+function autoSync() { if (ref && !document.hidden && !setupGap() && !['nologin', 'badlogin', 'needcode', 'blocked'].includes(data.sync?.state) && Date.now() - (data.sync?.at || 0) > 30 * 6e4) syncNow(); }
 
 function openCar(c, start = {}, picture) {
   editing = c || null; const f = $('#fCar'); f.reset(); const v = c || start;
@@ -87,12 +124,19 @@ $('#fCar').onsubmit = e => {
   const c = { ...base, id, plate, vanity: f.vanity.checked };
   for (const k of ['name', 'state', 'make', 'model', 'color']) c[k] = f[k].value.trim() || (twin ? base[k] || '' : '');
   $('#dlgCar').close(); $('#search').value = ''; put('cars/' + id, c);
-  if (e.submitter?.value === 'go') ask([c]); else if (!c.make && !setupGap()) send(c, 'lookup');
+  if (data.hidden?.[plate]) put('hidden/' + plate, null);
+  const fromPhoto = !$('#shot').hidden; // the plate was just checked beside its photo, so do not ask twice
+  if (e.submitter?.value === 'go' && fromPhoto && !setupGap()) { notice(''); send(c, 'register'); }
+  else if (e.submitter?.value === 'go') ask([c]); else if (!c.make && !setupGap()) send(c, 'lookup');
 };
-$('#btnDel').onclick = () => { $('#dlgCar').close(); put('cars/' + editing.id, null); };
+$('#btnDel').onclick = () => { $('#dlgCar').close(); put('hidden/' + editing.plate, true); put('cars/' + editing.id, null); }; // hidden: do not bring it back from permit history
 photoButton($('#btnPhoto'), $('#photo'), r => {
-  const known = cars().map(c => [c.plate === r.plate ? 0 : alike(c.plate) === alike(r.plate) ? 1 : 9, c]).sort((a, b) => a[0] - b[0])[0];
-  if (known && known[0] < 9) ask([known[1]], r.picture); else openCar(null, { plate: r.plate }, r.picture);
+  const same = cars().find(c => c.plate === r.plate), near = same || cars().find(c => alike(c.plate) === alike(r.plate));
+  if (same && live(same)) return notice(`${title(same)} (${same.plate}) is already approved until ${when(same.permit.until)}.`);
+  const m = setupGap();
+  if (same && !m && !busy(same)) { notice(`Registering ${title(same)} (${same.plate}) for ${DAYS} days.`); send(same, 'register'); } // an exact match with a saved plate goes straight in
+  else if (near && !live(near)) ask([near], r.picture); // one look-alike character off: check it first
+  else openCar(null, { plate: r.plate }, r.picture);
 }, notice);
 
 // ---- asking the robot ----
@@ -103,7 +147,7 @@ function setupGap() {
 }
 async function send(c, kind) {
   const job = rid(), last = { at: Date.now(), kind, state: 'working' };
-  if (kind !== 'lookup' || c.last?.state !== 'requested') put('cars/' + c.id + '/last', last);
+  put('cars/' + c.id + '/last', last);
   try { await ref.child('jobs/' + job).set({ car: c.id, kind, at: Date.now() }); await ringBell(data.bell, 'h:' + job); }
   catch (e) { if (kind !== 'lookup') put('cars/' + c.id + '/last', { ...last, state: 'failed' }); else if (data.cars[c.id]?.last?.state === 'working') put('cars/' + c.id + '/last', null); notice(e.message); }
 }
@@ -149,7 +193,7 @@ function share() { if (user && ref && data.door && data.bell) { const now = door
 $('#btnNewLink').onclick = async () => {
   if (!data.door || !user) return; const old = data.door; await makeDoor(); if (data.door !== old) { db.ref('doors/' + old).remove().catch(() => {}); $('#btnNewLink').textContent = 'Old link is off'; }
 };
-$('#btnPractice').onclick = () => { readSettings(); $('#dlgSet').close(); const m = setupGap() || (cars().length ? '' : 'Add a car first.'); if (m) return notice(m); notice(''); send(cars()[0], 'practice'); };
+$('#btnPractice').onclick = () => { readSettings(); $('#dlgSet').close(); const m = setupGap() || (cars().length ? '' : 'Add a car first.'); if (m) return notice(m); notice(''); send(cars().find(c => !live(c)) || cars()[0], 'practice'); };
 $('#btnImport').onclick = () => $('#file').click();
 $('#file').onchange = async e => {
   try {
@@ -166,7 +210,7 @@ $('#file').onchange = async e => {
   e.target.value = '';
 };
 $('#btnExport').onclick = () => {
-  const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ me: data.me, cars: cars().map(({ id, last, ...c }) => c) }, null, 1)], { type: 'application/json' }));
+  const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ me: data.me, cars: cars().map(({ id, last, permit, ...c }) => c) }, null, 1)], { type: 'application/json' }));
   a.download = 'guest-pass-list.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 };
 const signIn = () => firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(() => { $('#dlgSet').close(); notice('Sign-in did not finish. Try again.'); });
@@ -179,5 +223,6 @@ $('#btnSign').onclick = signIn;
 
 for (const [n, o] of [['state', STATES], ['color', COLORS]]) $('#fCar').elements[n].append(...o.map(x => new Option(x || 'Not set', x)));
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
-$('#btnSettings').onclick = openSettings; $('#search').oninput = () => { notice(''); draw(); }; setInterval(() => { if (!document.hidden) draw(); }, 30000);
+$('#btnSettings').onclick = openSettings; $('#search').oninput = () => { notice(''); draw(); }; setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]')) draw(); }, 30000);
+$('#btnSync').onclick = () => { notice(''); syncNow(); }; document.addEventListener('visibilitychange', autoSync);
 draw(); if (home) connect();

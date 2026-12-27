@@ -25,5 +25,8 @@ No names, plates or addresses are in this repo or its logs.
 - The robot key and the family link both open the whole list. The guest link does not.
 - Update the token in the script property when it expires.
 
+- The app shows active and expired permits from the parking site's own list. It checks when opened if the last check is over 30 minutes old. **Renew** submits right away, with no second question.
+- Guests found in the permit history are saved to the list. Deleting a car keeps it from coming back.
+
 ## Plate reading
 `models/` holds two MIT-licensed models by ankandrew: the detector from [open-image-models](https://github.com/ankandrew/open-image-models) and the reader from [fast-plate-ocr](https://github.com/ankandrew/fast-plate-ocr). They run in the browser with onnxruntime-web.
