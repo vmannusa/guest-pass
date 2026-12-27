@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.1 - 2026-12-26
+- After submitting, the robot keeps checking the permit list for about two and a half minutes until the approval shows up.
+- A clear box with a link when the parking password is missing or wrong.
+- Old "not sure" messages clear up once the permit list has been checked.
+
 ## 2.2.0 - 2026-12-26
 - Active and expired permits, read from the parking site itself, including ones made in the parking app.
 - One-tap Renew on expired permits.

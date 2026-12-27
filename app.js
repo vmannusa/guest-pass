@@ -44,22 +44,23 @@ function put(path, v) {
 }
 
 const live = c => c.permit?.until > Date.now(), busy = c => c.last?.state === 'working' && Date.now() - c.last.at < 7 * 6e4;
-const PROBLEM = { nologin: 'Add the PARKING_PASSWORD secret on GitHub', badlogin: 'Parking login failed. Update the PARKING_PASSWORD secret', needcode: 'The parking site wants a texted code. Use the parking app', refused: 'The parking site said no. Use the parking app', unsure: 'Not sure it went through. Check your email', blocked: 'The parking site blocked the robot', failed: 'Did not go through. Try again' };
+const PROBLEM = { nologin: 'Add the PARKING_PASSWORD secret on GitHub', badlogin: 'Parking login failed. Update the PARKING_PASSWORD secret', needcode: 'The parking site wants a texted code. Use the parking app', refused: 'The parking site said no. Use the parking app', unsure: 'No approval yet. Tap Refresh to check again', blocked: 'The parking site blocked the robot', failed: 'Did not go through. Try again' };
 function status(c) {
   const l = c.last;
   if (busy(c)) return ['', l.kind === 'lookup' ? 'Looking up the car' : l.kind === 'practice' ? 'Practicing, about a minute' : 'Registering, about a minute'];
   if (l?.state === 'practice' && Date.now() - l.at < 6e5) return ['ok', 'Practice run worked'];
   if (live(c)) return ['ok', 'Approved until ' + when(c.permit.until)];
   if (l && Date.now() - l.at < DAY && l.at > (c.permit?.until || 0) - DAYS * DAY) {
-    if (l.state === 'working') return ['warn', 'No answer from the robot. Check your email'];
+    if (l.state === 'working') return ['warn', 'No answer from the robot. Tap Refresh to check'];
     if (l.state === 'practice') return ['ok', 'Practice run worked'];
     if (l.state === 'requested') return ['warn', 'Requested. Waiting to see the approval'];
+    if (l.state === 'unsure' && data.sync?.state === 'ok' && data.sync.at > l.at) return ['bad', 'Did not go through. Not on the permit list'];
     if (PROBLEM[l.state]) return [l.state === 'unsure' ? 'warn' : 'bad', PROBLEM[l.state]];
   }
   return c.permit ? ['', 'Ended ' + when(c.permit.until)] : null;
 }
 const title = c => c.name || carDesc(c) || 'No name yet';
-let older = false;
+let older = false; const REPO = 'vmannusa/guest-pass';
 function row(c) {
   const on = live(c), li = el('li', picked.has(c.id) ? 'on' : ''), b = el('button', 'pick'), s = status(c), txt = el('span', 'txt'), act = el('span', 'act');
   txt.append(el('span', 'who', title(c)));
@@ -98,6 +99,8 @@ function draw() {
   const y = data.sync, going = syncing(); $('#syncbar').hidden = !!setupGap();
   $('#btnSync').disabled = going; $('#btnSync').textContent = going ? 'Checking' : 'Refresh';
   $('#syncText').textContent = going ? 'Checking the parking site, about a minute' : y?.state === 'ok' ? 'Permits checked ' + when(y.at) : y && y.state !== 'asked' ? PROBLEM[y.state] || 'Could not check permits' : y ? 'The last check did not finish' : 'Permits not checked yet';
+  const stuck = !setupGap() && !going && ['nologin', 'badlogin'].includes(y?.state); $('#fix').hidden = !stuck;
+  if (stuck) { $('#fixText').textContent = y.state === 'nologin' ? 'The robot cannot submit or check permits until your parking password is saved.' : 'The parking site did not accept the saved password. Save it again.'; $('#fixLink').href = `https://github.com/${REPO}/settings/secrets/actions/${y.state === 'nologin' ? 'new' : 'PARKING_PASSWORD'}`; }
   scrollTo(0, scroll);
 }
 

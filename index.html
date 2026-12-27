@@ -11,7 +11,7 @@
 <title>Guest Pass</title>
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=4">
+<link rel="stylesheet" href="app.css?v=5">
 <link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
@@ -21,6 +21,7 @@
   <div id="signin" hidden><p>Sign in once to save your list and turn on the robot.</p><button id="btnSign" class="go">Sign in with Google</button></div>
   <div class="tools"><input id="search" type="search" placeholder="Name, plate or car" aria-label="Find a name, plate or car" autocomplete="off" autocorrect="off" spellcheck="false"><button id="btnPhoto">Photo</button></div>
   <input type="file" id="photo" accept="image/*" hidden>
+  <div id="fix" hidden><p id="fixText"></p><p>On the page that opens, enter PARKING_PASSWORD as the name and your smart-parking.app password as the secret. Then come back and tap Refresh.</p><a id="fixLink" class="btn" target="_blank" rel="noopener">Save parking password</a></div>
   <div id="syncbar" hidden><span id="syncText"></span><button id="btnSync" class="quiet">Refresh</button></div>
   <ul id="list"></ul>
 </main>
@@ -72,8 +73,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="config.js?v=4"></script>
-<script src="lib.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="lib.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

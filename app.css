@@ -45,3 +45,4 @@ summary{cursor:pointer;font-weight:600;padding:10px 0;margin-bottom:6px}details{
 .pick:disabled{opacity:1;cursor:default;color:inherit}
 .act{display:flex;flex-direction:column;justify-content:center;align-items:stretch;padding:8px 8px 8px 0;gap:2px}.renew{padding:8px 12px}.act .edit{min-height:40px;padding:4px 10px}
 #syncbar{display:flex;justify-content:space-between;align-items:center;color:var(--soft);font-size:15px;margin:-4px 2px 4px}#syncbar button{padding:8px 4px;color:var(--go)}
+#fix{background:var(--warnbg);color:var(--warn);border-radius:14px;padding:4px 16px 16px;margin-bottom:14px}.btn{display:inline-block;background:var(--go);color:var(--goink);font-weight:600;text-decoration:none;border-radius:10px;padding:11px 16px}
