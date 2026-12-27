@@ -21,6 +21,7 @@ No names, plates or addresses are in this repo or its logs.
 
 ## Good to know
 - "Approved" means the robot saw the permit on your Visitors Permit list. A car that already has a permit is not submitted again.
+- The property allows each car 3 days a week. If fewer are left, the robot asks for exactly those.
 - If the site shows a CAPTCHA or refuses the robot, the robot stops and says so.
 - The robot key and the family link both open the whole list. The guest link does not.
 - Update the token in the script property when it expires.

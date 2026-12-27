@@ -43,7 +43,7 @@ function put(path, v) {
 }
 
 const live = c => c.permit?.until > Date.now(), busy = c => c.last?.state === 'working' && Date.now() - c.last.at < 7 * 6e4;
-const PROBLEM = { needcar: 'Needs make, model and color. Tap Edit', nologin: 'Add the PARKING_PASSWORD secret on GitHub', badlogin: 'Parking login failed. Update the PARKING_PASSWORD secret', needcode: 'The parking site wants a texted code. Use the parking app', refused: 'The parking site said no. Use the parking app', unsure: 'No approval yet. Tap Refresh to check again', blocked: 'The parking site blocked the robot', failed: 'Did not go through. Try again' };
+const PROBLEM = { limit: 'Used its 3 days this week. Try again when the week resets', needcar: 'Needs make, model and color. Tap Edit', nologin: 'Add the PARKING_PASSWORD secret on GitHub', badlogin: 'Parking login failed. Update the PARKING_PASSWORD secret', needcode: 'The parking site wants a texted code. Use the parking app', refused: 'The parking site said no. Use the parking app', unsure: 'No approval yet. Tap Refresh to check again', blocked: 'The parking site blocked the robot', failed: 'Did not go through. Try again' };
 function status(c) {
   const l = c.last;
   if (busy(c)) return ['', l.kind === 'lookup' ? 'Looking up the car' : l.kind === 'practice' ? 'Practicing, about a minute' : 'Registering, about a minute'];

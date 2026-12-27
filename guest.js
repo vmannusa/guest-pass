@@ -34,6 +34,7 @@ async function submit(c) {
       if (v.state === 'approved') end(`You're set. ${c.plate}${v.car ? ' (' + v.car + ')' : ''} is approved until ${when(v.until)}.`, 'good');
       else if (v.state === 'requested') end(`You're set. ${c.plate}${v.car ? ' (' + v.car + ')' : ''} was requested for ${DAYS} days. Ask ${info.host} to check for the approval email.`, 'good');
       else if (v.state === 'needcar') { end('Almost done. Fill in your make, model and color, then tap Register again.', 'bad'); $('#carMore').hidden = false; f.make.focus(); }
+      else if (v.state === 'limit') end(`This car has used its guest parking days for the week, so it is not registered. Tell ${info.host} before leaving it.`, 'bad');
       else if (v.state === 'unsure') end(`We can't tell if that went through. Ask ${info.host} to check for the approval email before leaving your car.`, 'bad');
       else if (v.state !== 'working') end(`That did not go through, so you are not registered yet. Tell ${info.host} before leaving your car.`, 'bad');
     });
@@ -46,5 +47,5 @@ document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.close
 (async () => {
   try { info = door && (await db.ref('doors/' + door).get()).val(); } catch { /* handled below */ }
   if (!info?.open) return say('This guest link is no longer active. Ask your host for a new one.', 'bad');
-  $('#intro').textContent = `Register your car for guest parking at ${info.host}'s, good for ${DAYS} days.`; $('#page').hidden = false; drawMine(); if (mine[0]) fill(mine[0]);
+  $('#intro').textContent = `Register your car for guest parking at ${info.host}'s, good for up to ${DAYS} days.`; $('#page').hidden = false; drawMine(); if (mine[0]) fill(mine[0]);
 })();

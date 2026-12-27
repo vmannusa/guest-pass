@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.4.0 - 2026-12-26
+- Handles the weekly limit of 3 days per car: if fewer days are left, the robot requests those.
+
 ## 2.3.0 - 2026-12-26
 - When the parking site says no, the app shows its exact words.
 - Asks for make, model and color when the site has nothing on file for a plate, since it requires them.
