@@ -28,6 +28,9 @@
           "plate": { ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9]{2,8}$/)" },
           "state": { ".validate": "newData.isString() && newData.val().length <= 20" },
           "vanity": { ".validate": "newData.isBoolean()" },
+          "make": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "model": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "color": { ".validate": "newData.isString() && newData.val().length <= 20" },
           "at": { ".validate": "newData.isNumber()" },
           "$other": { ".validate": false }
         }

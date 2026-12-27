@@ -1,5 +1,4 @@
 'use strict';
-const COLORS = ',Beige,Black,Blue,Brown,Gold,Gray,Green,Maroon,Orange,Pink,Purple,Red,Silver,Tan,White,Yellow,Other'.split(',');
 let data = load('data', { cars: {}, me: {} }); data.cars ||= {}; data.me ||= {};
 let home = load('home', null), user = null, ref = null, picked = new Set(), editing = null;
 const joined = /^#family=([0-9a-f]{48})$/.exec(location.hash);
@@ -44,7 +43,7 @@ function put(path, v) {
 }
 
 const live = c => c.permit?.until > Date.now(), busy = c => c.last?.state === 'working' && Date.now() - c.last.at < 7 * 6e4;
-const PROBLEM = { nologin: 'Add the PARKING_PASSWORD secret on GitHub', badlogin: 'Parking login failed. Update the PARKING_PASSWORD secret', needcode: 'The parking site wants a texted code. Use the parking app', refused: 'The parking site said no. Use the parking app', unsure: 'No approval yet. Tap Refresh to check again', blocked: 'The parking site blocked the robot', failed: 'Did not go through. Try again' };
+const PROBLEM = { needcar: 'Needs make, model and color. Tap Edit', nologin: 'Add the PARKING_PASSWORD secret on GitHub', badlogin: 'Parking login failed. Update the PARKING_PASSWORD secret', needcode: 'The parking site wants a texted code. Use the parking app', refused: 'The parking site said no. Use the parking app', unsure: 'No approval yet. Tap Refresh to check again', blocked: 'The parking site blocked the robot', failed: 'Did not go through. Try again' };
 function status(c) {
   const l = c.last;
   if (busy(c)) return ['', l.kind === 'lookup' ? 'Looking up the car' : l.kind === 'practice' ? 'Practicing, about a minute' : 'Registering, about a minute'];
@@ -55,11 +54,13 @@ function status(c) {
     if (l.state === 'practice') return ['ok', 'Practice run worked'];
     if (l.state === 'requested') return ['warn', 'Requested. Waiting to see the approval'];
     if (l.state === 'unsure' && data.sync?.state === 'ok' && data.sync.at > l.at) return ['bad', 'Did not go through. Not on the permit list'];
+    if (l.state === 'refused' && l.says) return ['bad', 'Parking site: ' + l.says];
     if (PROBLEM[l.state]) return [l.state === 'unsure' ? 'warn' : 'bad', PROBLEM[l.state]];
   }
   return c.permit ? ['', 'Ended ' + when(c.permit.until)] : null;
 }
 const title = c => c.name || carDesc(c) || 'No name yet';
+const lacksCar = c => c.last?.state === 'needcar' && !(c.make && c.model && c.color);
 let older = false; const REPO = 'vmannusa/guest-pass';
 function row(c) {
   const on = live(c), li = el('li', picked.has(c.id) ? 'on' : ''), b = el('button', 'pick'), s = status(c), txt = el('span', 'txt'), act = el('span', 'act');
@@ -71,7 +72,7 @@ function row(c) {
   else { b.setAttribute('aria-pressed', picked.has(c.id)); b.onclick = () => { picked.has(c.id) ? picked.delete(c.id) : picked.add(c.id); draw(); }; }
   if (c.permit && !on && !busy(c)) {
     const r = el('button', 'go renew', 'Renew'); r.setAttribute('aria-label', `Renew ${title(c)} ${c.plate} for ${DAYS} days`);
-    r.onclick = () => { const m = setupGap(); if (m) return notice(m); picked.delete(c.id); notice(''); send(c, 'register'); }; act.append(r);
+    r.onclick = () => { const m = setupGap(); if (m) return notice(m); picked.delete(c.id); notice(''); lacksCar(c) ? openCar(c) : send(c, 'register'); }; act.append(r);
   }
   const e = el('button', 'edit', 'Edit'); e.setAttribute('aria-label', 'Edit ' + title(c) + ' ' + c.plate); e.onclick = () => openCar(c); act.append(e);
   li.append(b, act); return li;
@@ -119,7 +120,7 @@ function openCar(c, start = {}, picture) {
   $('#carTitle').textContent = c ? 'Edit car' : 'Add car'; $('#btnDel').hidden = !c;
   $('#shot').hidden = !picture; if (picture) $('#shot').src = picture; $('#shotHint').hidden = !picture;
   for (const k of ['name', 'plate', 'state', 'make', 'model', 'color']) f.elements[k].value = v[k] || (k === 'state' ? 'Texas' : '');
-  f.elements.vanity.checked = !!v.vanity; $('#dlgCar').showModal();
+  f.elements.vanity.checked = !!v.vanity; $('#needHint').hidden = !(c && lacksCar(c)); $('#fCar details').open = !!(c && lacksCar(c)); $('#dlgCar').showModal();
 }
 $('#fCar').onsubmit = e => {
   e.preventDefault(); const f = e.target.elements, plate = cleanPlate(f.plate.value); if (plate.length < 2) return f.plate.focus();
@@ -226,6 +227,7 @@ $('#btnSign').onclick = signIn;
 
 for (const [n, o] of [['state', STATES], ['color', COLORS]]) $('#fCar').elements[n].append(...o.map(x => new Option(x || 'Not set', x)));
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('#makes').append(...MAKES.map(m => new Option(m)));
 $('#btnSettings').onclick = openSettings; $('#search').oninput = () => { notice(''); draw(); }; setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]')) draw(); }, 30000);
 $('#btnSync').onclick = () => { notice(''); syncNow(); }; document.addEventListener('visibilitychange', autoSync);
 draw(); if (home) connect();

@@ -11,7 +11,7 @@
 <title>Guest Pass</title>
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="app.css?v=6">
 <link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
@@ -33,12 +33,13 @@
   <label>License plate<input name="plate" required maxlength="10" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" class="platein"></label>
   <p class="hint" id="shotHint" hidden>Read from your photo. Check it, especially 0 and O, 1 and I.</p>
   <label>Who is it? (optional)<input name="name" maxlength="40" autocomplete="off"></label>
+  <p class="hint" id="needHint" hidden>The parking site has nothing on file for this plate, so it needs the make, model and color once.</p>
   <details><summary>State and car details</summary>
   <label>State<select name="state"></select></label>
-  <div class="two"><label>Make<input name="make" maxlength="30" autocomplete="off"></label><label>Model<input name="model" maxlength="40" autocomplete="off"></label></div>
+  <div class="two"><label>Make<input name="make" list="makes" maxlength="30" autocomplete="off"></label><label>Model<input name="model" maxlength="40" autocomplete="off"></label></div>
   <label>Color<select name="color"></select></label>
   <label class="check"><input type="checkbox" name="vanity"> Vanity plate</label>
-  <p class="hint">Leave these blank and the robot looks them up from the plate.</p></details>
+  <p class="hint">Leave these blank and the robot fills them in if the parking site knows the plate.</p></details>
   <button type="submit" value="go" class="go wide">Register for 3 days</button>
   <div class="row"><button type="button" id="btnDel" class="danger">Delete</button><span></span><button type="button" class="quiet" data-close>Cancel</button><button type="submit" value="save">Save</button></div>
 </form></dialog>
@@ -47,6 +48,7 @@
   <p class="hint">Check the plate. A wrong plate can get a car towed.</p>
   <div class="row"><span></span><button class="quiet" data-close>Cancel</button><button id="btnConfirm" class="go">Register</button></div></dialog>
 
+<datalist id="makes"></datalist>
 <dialog id="dlgSet"><form method="dialog" id="fSet">
   <h2>Settings</h2>
   <p class="hint" id="acctText"></p><button type="button" id="btnAcct"></button>
@@ -73,8 +75,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="config.js?v=5"></script>
-<script src="lib.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="lib.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

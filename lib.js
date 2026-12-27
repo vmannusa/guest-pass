@@ -4,6 +4,8 @@ const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const DAYS = 3, DAY = 864e5;
 const STATES = 'Texas,Alabama,Alaska,Arizona,Arkansas,California,Colorado,Connecticut,Delaware,Florida,Georgia,Hawaii,Idaho,Illinois,Indiana,Iowa,Kansas,Kentucky,Louisiana,Maine,Maryland,Massachusetts,Michigan,Minnesota,Mississippi,Missouri,Montana,Nebraska,Nevada,New Hampshire,New Jersey,New Mexico,New York,North Carolina,North Dakota,Ohio,Oklahoma,Oregon,Pennsylvania,Rhode Island,South Carolina,South Dakota,Tennessee,Utah,Vermont,Virginia,Washington,West Virginia,Wisconsin,Wyoming'.split(',');
+const MAKES = 'Acura,Audi,BMW,Buick,Cadillac,Chevrolet,Chrysler,Dodge,Ford,Genesis,GMC,Honda,Hyundai,Infiniti,Jaguar,Jeep,Kia,Land Rover,Lexus,Lincoln,Mazda,Mercedes-Benz,Mini,Mitsubishi,Nissan,Porsche,Ram,Subaru,Tesla,Toyota,Volkswagen,Volvo'.split(',');
+const COLORS = ',Beige,Black,Blue,Brown,Gold,Gray,Green,Maroon,Orange,Pink,Purple,Red,Silver,Tan,White,Yellow,Other'.split(',');
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('guestpass.' + k)) ?? d; } catch { return d; } };
 const store = (k, v) => { try { v == null ? localStorage.removeItem('guestpass.' + k) : localStorage.setItem('guestpass.' + k, JSON.stringify(v)); } catch { /* private mode */ } };
 const cleanPlate = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);

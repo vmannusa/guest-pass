@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0 - 2026-12-26
+- When the parking site says no, the app shows its exact words.
+- Asks for make, model and color when the site has nothing on file for a plate, since it requires them.
+
 ## 2.2.1 - 2026-12-26
 - After submitting, the robot keeps checking the permit list for about two and a half minutes until the approval shows up.
 - A clear box with a link when the parking password is missing or wrong.
