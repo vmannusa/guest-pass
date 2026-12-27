@@ -36,10 +36,12 @@ if (from === 'h') {
   // Save the guest first, so they are on the list next time whatever happens now.
   car = cars.find(c => c.plate === plate) || { id: id.slice(0, 12), plate, name: '', state: String(req.state || 'Texas').slice(0, 20), make: '', model: '', color: '', vanity: !!req.vanity, guest: true };
   if (!car.name) car.name = String(req.name || '').slice(0, 40);
+  for (const k of ['make', 'model', 'color']) if (req[k]) car[k] = String(req[k]).slice(0, 40);
   await api('PUT', `homes/${HOME}/cars/${car.id}`, car);
 }
 const { me } = home, plate = clean(car?.plate), at = Date.now();
-const mark = (state, until) => api('PUT', `homes/${HOME}/cars/${car.id}/last`, { state, kind, at, ...(until ? { until } : {}) });
+let says = ''; // the site's own message, saved to the private list and never logged
+const mark = (state, until) => api('PUT', `homes/${HOME}/cars/${car.id}/last`, { state, kind, at, ...(until ? { until } : {}), ...(says && state !== 'approved' ? { says } : {}) });
 if (kind === 'register' || kind === 'practice') await mark('working');
 
 const found = {};
@@ -70,7 +72,9 @@ try {
     const list = page.getByRole('listbox').last(); await list.waitFor();
     const opt = list.getByRole('option').filter({ hasText: new RegExp('^\\s*' + want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'i') }).first();
     if (!(await opt.isVisible().catch(() => false))) { await page.keyboard.type(want); await page.waitForTimeout(600); }
-    await opt.click({ timeout: 5000 });
+    // Exact name first, then the first one that starts the same way ("Silverado" for "Silverado 1500").
+    if (await opt.isVisible().catch(() => false)) return opt.click({ timeout: 5000 });
+    await list.getByRole('option').filter({ hasText: new RegExp('^\\s*' + want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }).first().click({ timeout: 5000 });
   };
   // Some boxes reformat themselves just after they get focus and drop early keystrokes: pause, type, read back, retry.
   const clean2 = v => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -199,6 +203,8 @@ try {
   await pick(/^State$/, car.state || 'Texas');
   // If the site already filled these in, its own values are the safest.
   if (!hit) { await optional(/^Make$/, car.make); await optional(/^Model$/, car.model); await optional(/^Color$/, car.color); }
+  // The site refuses a permit without these, so ask for them instead of failing.
+  for (const l of [/^Make$/, /^Model$/, /^Color$/]) { const v = await value(l); if (!v || l.test(v)) await finish('needcar'); }
   await box(/^Nickname/).fill(car.name || '');
 
   step = 'choosing the days';
@@ -227,7 +233,8 @@ try {
   const confirm = page.locator('[role=dialog],[role=alertdialog]').getByRole('button', { name: /^confirm/i }).first();
   const needSpace = page.getByText(/parking space.*(required|enter|select)|(required|enter|select).*parking space/i).first();
   const go = page.getByRole('button', { name: 'Request Parking' });
-  const refused = page.locator('[role=dialog],[role=alertdialog],.p-toast-message').filter({ hasText: /\berror\b|already|not allowed|exceed|unable|failed|cannot|can't/i }).first();
+  const refused = page.getByText(/^\s*(Error|Warning|Alert|Sorry)\s*!?\s*$/i).or(page.locator('[role=dialog],[role=alertdialog],.p-toast-message').filter({ hasText: /\berror\b|already|not allowed|exceed|unable|failed|cannot|can't/i })).filter({ visible: true }).first();
+  const listen = async () => { if (await refused.isVisible().catch(() => false)) says = ((await page.locator('body').innerText()).replace(/\s+/g, ' ').split(/\b(?:Error|Warning|Alert|Sorry)\b!?/).pop() || '').replace(/ ?OK ?$/, '').trim().slice(0, 200); };
   sent = kind !== 'practice'; // from here on an error means "check", never "nothing happened"
   await go.click();
   await confirm.or(done).or(needSpace).or(refused).first().waitFor();
@@ -240,8 +247,10 @@ try {
     if (kind === 'practice') { await dlg.getByRole('button', { name: /^cancel/i }).click(); await finish('practice'); }
     await confirm.click();
   }
-  if (kind === 'practice') throw new Error();
+  else await listen();
+  if (kind === 'practice') { if (says) await finish('refused'); throw new Error(); }
   const outcome = await done.or(refused).first().waitFor({ timeout: 25000 }).then(async () => (await refused.isVisible()) ? 'refused' : 'requested', () => 'unsure');
+  await listen();
   step = 'confirming on the permit list';
   // Approvals usually land within a minute or two, so keep looking for about two and a half minutes before giving up.
   for (let i = 0; i < (outcome === 'refused' ? 2 : 12); i++) { const until = await activeUntil().catch(() => 0); if (until) await finish('approved', until); await page.waitForTimeout(TEST ? 500 : i < 3 ? 4000 : 12000); }
