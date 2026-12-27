@@ -100,16 +100,31 @@ try {
     }
     await pw.fill(password); await pw.press('Enter');
     const gone = () => page.waitForURL(u => !u.pathname.startsWith('/login'), { timeout: 12000 }).then(() => true, () => false);
-    if (await gone()) return;
+    const settle = async () => { await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {}); await page.waitForTimeout(TEST ? 200 : 2500); };
+    if (await gone()) return settle();
     if (await captcha()) await finish('blocked');
     if (await page.getByText(/verification code|6-digit|verify your/i).first().isVisible().catch(() => false)) await finish('needcode');
     await page.getByRole('button', { name: /^log ?in$/i }).last().click().catch(() => {});
     if (!(await gone())) await finish('badlogin');
+    await settle();
   };
   // The resident's own list of visitor permits is the final word on whether a car is registered.
   const readList = async tab => {
-    await page.goto(`${url.origin}/visitors?tab=${tab}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
-    await page.getByText(/PLATE #|No records found/i).first().waitFor({ timeout: 20000 });
+    const ready = page.getByText(/PLATE\s*#|No records? found/i).filter({ visible: true }).first();
+    const seen = ms => ready.waitFor({ timeout: ms }).then(() => true, () => false);
+    for (let i = 0; ; i++) {
+      await page.goto(`${url.origin}/visitors?tab=${tab}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      if (await seen(15000)) break;
+      // Clues for the public log: page name and yes/no facts only.
+      const path = new URL(page.url()).pathname, has = async l => (await l.filter({ visible: true }).count()) > 0;
+      console.log('Permit list not ready, try', i + 1, '| page', /^\/(login|visitors|myPermits|profile)?$/.test(path) ? path : 'other', '| login form', await has(page.locator('input[type=password]')), '| heading', await has(page.getByText('Visitors Permit')), '| pop-up', await has(page.locator('[role=dialog],[role=alertdialog]')), '| tabs', await has(page.getByText('Pending Approval')));
+      if (i >= 2) throw new Error();
+      if (path.startsWith('/login')) { await signIn(); continue; }
+      await page.getByText('Visitors Permit').filter({ visible: true }).last().click({ timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(2500);
+      if (tab === 'expired') await page.getByText('Expired', { exact: true }).filter({ visible: true }).first().click({ timeout: 4000 }).catch(() => {});
+      if (await seen(8000)) break;
+    }
     await page.waitForTimeout(1000);
     const text = (await page.locator('body').innerText()).replace(/\s+/g, ' '), out = [];
     for (const block of text.split(/Visitor Parking/).slice(1)) {
@@ -228,7 +243,8 @@ try {
   if (kind === 'practice') throw new Error();
   const outcome = await done.or(refused).first().waitFor({ timeout: 25000 }).then(async () => (await refused.isVisible()) ? 'refused' : 'requested', () => 'unsure');
   step = 'confirming on the permit list';
-  for (let i = 0; i < 3; i++) { const until = await activeUntil().catch(() => 0); if (until) await finish('approved', until); await page.waitForTimeout(3000); }
+  // Approvals usually land within a minute or two, so keep looking for about two and a half minutes before giving up.
+  for (let i = 0; i < (outcome === 'refused' ? 2 : 12); i++) { const until = await activeUntil().catch(() => 0); if (until) await finish('approved', until); await page.waitForTimeout(TEST ? 500 : i < 3 ? 4000 : 12000); }
   await finish(outcome);
 } catch {
   console.log('Stopped while', step); // no error text: it can contain what was typed
